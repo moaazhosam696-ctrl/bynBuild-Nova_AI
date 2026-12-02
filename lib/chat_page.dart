@@ -146,7 +146,9 @@ class _ChatPageState extends State<ChatPage> {
       } else {
         final r = await FilePicker.platform.pickFiles(
           type: kind == 'audio' ? FileType.audio : FileType.custom,
-          allowedExtensions: kind == 'audio' ? null : textExts,
+          allowedExtensions: kind == 'audio'
+              ? null
+              : (kind == 'doc' ? ['pdf', 'zip', 'rar'] : textExts),
         );
         if (r == null || r.files.isEmpty || r.files.first.path == null) return;
         path = r.files.first.path;
@@ -160,7 +162,16 @@ class _ChatPageState extends State<ChatPage> {
         _snack('هذه الصيغة تحتاج "نموذج تفريغ الصوت" في الإعدادات (مثل whisper-1)، أو اختر ملف mp3 / wav.');
         return;
       }
-      final k = kind == 'audio' ? 'audio' : (kind == 'text' ? 'text' : 'image');
+      if (kind == 'doc' && ext == 'rar') {
+        _snack('ملفات RAR لا يمكن قراءتها داخل التطبيق. حوّلها إلى ZIP ثم أرفقها.');
+        return;
+      }
+      final k = switch (kind) {
+        'audio' => 'audio',
+        'text' => 'text',
+        'doc' => ext == 'pdf' ? 'pdf' : 'zip',
+        _ => 'image',
+      };
       final att = await saveAtt(k, path!, name);
       if (mounted) setState(() => _pending.add(att));
     } on ApiError catch (e) {
@@ -181,6 +192,7 @@ class _ChatPageState extends State<ChatPage> {
               ['camera', 'التقاط صورة', Icons.photo_camera_outlined],
               ['gallery', 'صورة من المعرض', Icons.image_outlined],
               ['text', 'ملف نصي أو برمجي', Icons.description_outlined],
+              ['doc', 'PDF أو ZIP أو RAR', Icons.folder_zip_outlined],
               ['audio', 'ملف صوتي', Icons.audiotrack_outlined],
             ])
               ListTile(
@@ -240,7 +252,13 @@ class _ChatPageState extends State<ChatPage> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(a.kind == 'audio' ? Icons.audiotrack_rounded : Icons.description_outlined,
+          Icon(
+              switch (a.kind) {
+                'audio' => Icons.audiotrack_rounded,
+                'pdf' => Icons.picture_as_pdf_outlined,
+                'zip' => Icons.folder_zip_outlined,
+                _ => Icons.description_outlined,
+              },
               size: 18),
           const SizedBox(width: 6),
           ConstrainedBox(

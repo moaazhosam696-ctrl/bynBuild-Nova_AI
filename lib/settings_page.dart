@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'update.dart';
+import 'wa_section.dart';
 
 class SettingsPage extends StatefulWidget {
   final AppState st;
@@ -252,6 +253,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   )
                 : OutlinedButton(onPressed: _checkUpdate, child: const Text('تحقق')),
           ),
+          const WaSection(),
         ],
       ),
     );

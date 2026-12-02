@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:archive/archive.dart' as ar;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 const textExts = [
   'txt', 'md', 'json', 'csv', 'xml', 'html', 'css', 'js', 'ts', 'py', 'dart',
@@ -13,7 +17,7 @@ const textExts = [
 ];
 
 class Att {
-  String kind; // image | audio | text
+  String kind; // image | audio | text | pdf | zip
   String name;
   String path;
   String? text; // audio transcript cache
@@ -272,6 +276,44 @@ Future<String> _transcribe(Cfg c, Att a) async {
   return t;
 }
 
+const _maxPdfChars = 60000;
+const _maxZipChars = 100000;
+
+String _pdfText(Uint8List bytes) {
+  final doc = sf.PdfDocument(inputBytes: bytes);
+  try {
+    final t = sf.PdfTextExtractor(doc).extractText().trim();
+    return t.length > _maxPdfChars
+        ? '${t.substring(0, _maxPdfChars)}\n[... تم اقتطاع باقي المحتوى]'
+        : t;
+  } finally {
+    doc.dispose();
+  }
+}
+
+String _zipText(Uint8List bytes) {
+  final archive = ar.ZipDecoder().decodeBytes(bytes);
+  final files = archive.files.where((f) => f.isFile).toList();
+  final sb = StringBuffer('محتويات الأرشيف (${files.length} ملف):\n');
+  for (final f in files.take(100)) {
+    sb.writeln('- ${f.name}');
+  }
+  if (files.length > 100) sb.writeln('- ...');
+  var used = 0;
+  var n = 0;
+  for (final f in files) {
+    final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : '';
+    if (!textExts.contains(ext) || f.size > 100 * 1024) continue;
+    if (used >= _maxZipChars || n >= 40) break;
+    final t = utf8.decode(f.content as List<int>, allowMalformed: true);
+    sb.writeln('\n--- ${f.name} ---\n$t');
+    used += t.length;
+    n++;
+  }
+  final out = sb.toString();
+  return out.length > _maxZipChars + 5000 ? out.substring(0, _maxZipChars + 5000) : out;
+}
+
 Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
   final out = <Map<String, dynamic>>[
     if (c.system.trim().isNotEmpty) {'role': 'system', 'content': c.system.trim()},
@@ -312,6 +354,19 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
         } else {
           throw ApiError('صيغة الصوت غير مدعومة. استخدم mp3 أو wav، أو حدّد نموذج تفريغ في الإعدادات.');
         }
+      } else if (a.kind == 'pdf' || a.kind == 'zip') {
+        try {
+          a.text ??= await compute(
+              a.kind == 'pdf' ? _pdfText : _zipText, await f.readAsBytes());
+        } catch (_) {
+          throw ApiError('تعذّر قراءة الملف "${a.name}" (قد يكون تالفًا أو مشفّرًا).');
+        }
+        final t = a.text!;
+        final label = a.kind == 'pdf' ? 'ملف PDF' : 'ملف ZIP';
+        text += '\n\n[$label: ${a.name}]\n' +
+            (t.isEmpty
+                ? '[لم يُستخرج نص من الملف، قد يكون صورًا ممسوحة ضوئيًا]'
+                : '```\n$t\n```');
       } else {
         final s = utf8.decode(await f.readAsBytes(), allowMalformed: true);
         text += '\n\n[ملف: ${a.name}]\n```\n$s\n```';
