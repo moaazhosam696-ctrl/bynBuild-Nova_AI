@@ -1,9 +1,15 @@
 package com.aichat.ai_chat
 
+import android.Manifest
 import android.app.Notification
 import android.app.RemoteInput
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
@@ -16,6 +22,16 @@ class WaService : NotificationListenerService() {
     private val seen = LinkedHashSet<String>()
     private val sent = LinkedHashSet<String>()
 
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        if (Build.VERSION.SDK_INT >= 24) {
+            try {
+                requestRebind(ComponentName(this, WaService::class.java))
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
             handle(sbn)
@@ -23,52 +39,101 @@ class WaService : NotificationListenerService() {
         }
     }
 
+    private fun digits(s: String): String = s.filter { it.isDigit() }
+
+    private fun sameNumber(a: String, b: String): Boolean {
+        val n = minOf(a.length, b.length, 9)
+        return n >= 7 && a.takeLast(n) == b.takeLast(n)
+    }
+
+    private fun contactName(number: String): String? {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
+        ) return null
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        val c = contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)
+            ?: return null
+        c.use {
+            if (it.moveToFirst()) return it.getString(0)
+        }
+        return null
+    }
+
+    private fun isAllowed(title: String, entries: List<String>): Boolean {
+        val titleDigits = digits(title)
+        val tl = title.trim().lowercase()
+        for (e in entries) {
+            val d = digits(e)
+            if (d.length >= 7) {
+                if (titleDigits.length >= 7 && sameNumber(d, titleDigits)) return true
+                val name = contactName(e.trim())
+                if (name != null && name.trim().lowercase() == tl) return true
+            } else if (e.trim().lowercase() == tl) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun handle(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
         val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
         if (!prefs.getBoolean("flutter.wa_on", false)) return
-        val allowed = (prefs.getString("flutter.wa_allowed", "") ?: "")
-            .split(",", "،")
-            .map { it.trim().lowercase() }
+        val entries = (prefs.getString("flutter.wa_allowed", "") ?: "")
+            .split(",", "،", ";", "\n")
+            .map { it.trim() }
             .filter { it.isNotEmpty() }
-        if (allowed.isEmpty()) return
+        if (entries.isEmpty()) return
 
         val n = sbn.notification
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
-        if (title.lowercase() !in allowed) return
+        if (!isAllowed(title, entries)) return
 
-        var text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-        var time = n.`when`
+        val texts = ArrayList<String>()
+        val keys = ArrayList<String>()
         val msgs = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
         if (msgs != null && msgs.isNotEmpty()) {
-            val last = msgs[msgs.size - 1] as? Bundle
-            val t = last?.getCharSequence("text")?.toString()
-            if (!t.isNullOrBlank()) {
-                text = t
-                time = last.getLong("time", time)
+            val minTime = System.currentTimeMillis() - 120000
+            for (m in msgs) {
+                val b = m as? Bundle ?: continue
+                val t = b.getCharSequence("text")?.toString()?.trim()
+                if (t.isNullOrEmpty()) continue
+                val time = b.getLong("time", n.`when`)
+                if (time < minTime) continue
+                texts.add(t)
+                keys.add("$title|$time|$t")
+            }
+        } else {
+            val t = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+            if (!t.isNullOrEmpty()) {
+                texts.add(t)
+                keys.add("$title|${n.`when`}|$t")
             }
         }
-        val msg = text?.trim()
-        if (msg.isNullOrEmpty()) return
+        if (texts.isEmpty()) return
 
+        val fresh = ArrayList<String>()
         synchronized(this) {
-            if (sent.contains(msg)) return
-            val key = "$title|$time|$msg"
-            if (!seen.add(key)) return
-            if (seen.size > 200) seen.remove(seen.first())
+            for (i in texts.indices) {
+                if (sent.contains(texts[i])) continue
+                if (seen.add(keys[i])) fresh.add(texts[i])
+            }
+            while (seen.size > 300) seen.remove(seen.first())
         }
+        if (fresh.isEmpty()) return
+        val userText = fresh.joinToString("\n")
 
         val action = findReply(n) ?: return
         Thread {
             try {
                 val cfg = JSONObject(prefs.getString("flutter.cfg", "{}") ?: "{}")
-                val reply = ask(cfg, title, msg) ?: return@Thread
+                val reply = ask(cfg, title, userText) ?: return@Thread
                 val out = if (reply.length > 4000) reply.substring(0, 4000) else reply
                 synchronized(this) {
                     sent.add(out)
-                    if (sent.size > 50) sent.remove(sent.first())
+                    while (sent.size > 50) sent.remove(sent.first())
                 }
                 send(action, out)
             } catch (_: Throwable) {

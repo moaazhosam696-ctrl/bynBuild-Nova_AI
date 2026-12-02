@@ -33,7 +33,7 @@ jobs:
           cp native/*.kt "$D/"
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|</application>|    <service android:name=".WaService" android:exported="true" android:label="AI Chat" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">\n            <intent-filter>\n                <action android:name="android.service.notification.NotificationListenerService" />\n            </intent-filter>\n        </service>\n    </application>|' $M
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application android:usesCleartextTraffic="true"|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.READ_CONTACTS" />\n    <application android:usesCleartextTraffic="true"|' $M
           grep -q 'android:icon="@mipmap/ic_launcher"' $M || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' $M
           sed -i 's|android:label="[^"]*"|android:label="AI Chat"|' $M
       - run: flutter pub get

@@ -10,9 +10,10 @@ class WaSection extends StatefulWidget {
 
 class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
   static const _ch = MethodChannel('wa');
-  final _names = TextEditingController();
+  final _nums = TextEditingController();
   bool _on = false;
   bool _access = false;
+  bool _contacts = false;
 
   @override
   void initState() {
@@ -24,7 +25,7 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _names.dispose();
+    _nums.dispose();
     super.dispose();
   }
 
@@ -36,28 +37,41 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     _on = p.getBool('wa_on') ?? false;
-    _names.text = p.getString('wa_allowed') ?? '';
+    _nums.text = p.getString('wa_allowed') ?? '';
     await _refresh();
   }
 
-  Future<void> _refresh() async {
-    var v = false;
+  Future<bool> _call(String m) async {
     try {
-      v = await _ch.invokeMethod<bool>('enabled') ?? false;
-    } catch (_) {}
-    if (mounted) setState(() => _access = v);
+      return await _ch.invokeMethod<bool>(m) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> _openAccess() async {
-    try {
-      await _ch.invokeMethod('settings');
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذّر فتح الإعدادات. افتحها يدويًا: الإشعارات ← وصول الإشعارات.')),
-        );
-      }
+  Future<void> _refresh() async {
+    final a = await _call('enabled');
+    final c = await _call('contacts');
+    if (mounted) {
+      setState(() {
+        _access = a;
+        _contacts = c;
+      });
     }
+  }
+
+  Future<void> _requestContacts() async {
+    final ok = await _call('requestContacts');
+    if (mounted) setState(() => _contacts = ok);
+  }
+
+  Widget _row(String title, String status, String btn, VoidCallback onTap) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: Text(status),
+      trailing: OutlinedButton(onPressed: onTap, child: Text(btn)),
+    );
   }
 
   @override
@@ -71,8 +85,8 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
         Text('واتساب', style: Theme.of(context).textTheme.titleMedium),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('الرد التلقائي على رسائل واتساب'),
-          subtitle: const Text('يرد النموذج على الدردشات المحددة أدناه فقط'),
+          title: const Text('الرد التلقائي في الخلفية'),
+          subtitle: const Text('يرد النموذج على كل رسائل الأرقام المضافة أدناه'),
           value: _on,
           onChanged: (v) async {
             setState(() => _on = v);
@@ -82,29 +96,35 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
         ),
         const SizedBox(height: 8),
         TextField(
-          controller: _names,
+          controller: _nums,
+          keyboardType: TextInputType.multiline,
+          minLines: 1,
+          maxLines: 4,
+          textDirection: TextDirection.ltr,
           onChanged: (v) async {
             final p = await SharedPreferences.getInstance();
             await p.setString('wa_allowed', v);
           },
           decoration: const InputDecoration(
-            labelText: 'أسماء الدردشات المسموحة (مفصولة بفاصلة)',
-            helperText: 'يجب أن تطابق الاسم الظاهر في إشعار واتساب (جهة اتصال أو مجموعة).',
+            labelText: 'أرقام الهاتف المسموحة',
+            hintText: '+966501234567',
+            helperText: 'بالصيغة الدولية، افصل بين الأرقام بفاصلة أو سطر جديد.',
             helperMaxLines: 2,
             border: OutlineInputBorder(),
           ),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('صلاحية الوصول للإشعارات'),
-          subtitle: Text(_access ? 'مفعّلة' : 'غير مفعّلة'),
-          trailing: OutlinedButton(onPressed: _openAccess, child: const Text('فتح الإعدادات')),
-        ),
+        const SizedBox(height: 8),
+        _row('وصول الإشعارات (مطلوب)', _access ? 'مفعّل' : 'غير مفعّل', 'فتح الإعدادات',
+            () => _call('settings')),
+        _row('إذن جهات الاتصال', _contacts ? 'ممنوح' : 'غير ممنوح', 'منح',
+            _requestContacts),
+        _row('الاستثناء من توفير البطارية', 'لضمان استمرار العمل في الخلفية', 'فتح',
+            () => _call('battery')),
         Text(
-          'يقرأ التطبيق إشعارات واتساب ويرد من خلالها، ولا يستخدم واجهة واتساب الرسمية. '
-          'تُرسل رسائل الدردشات المسموحة فقط إلى مزوّد النموذج. يعمل والهاتف متصل بالإنترنت، '
-          'واستثنِ التطبيق من توفير البطارية ليبقى يعمل. إن لم تتمكن من تفعيل الصلاحية في أندرويد 13 فما فوق: '
-          'معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة.',
+          'إذا كان الرقم محفوظًا في جهات الاتصال باسم، امنح إذن جهات الاتصال ليتعرّف التطبيق على الاسم '
+          'الظاهر في إشعار واتساب. يرد التطبيق عبر إشعارات واتساب ولا يستخدم واجهته الرسمية، '
+          'ويرد على المحادثات الفردية فقط. تُرسل رسائل الأرقام المضافة فقط إلى مزوّد النموذج. '
+          'إن لم تتمكن من تفعيل الوصول في أندرويد 13 فما فوق: معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
