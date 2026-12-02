@@ -21,6 +21,7 @@ class WaService : NotificationListenerService() {
     private val history = HashMap<String, MutableList<Pair<String, String>>>()
     private val seen = LinkedHashSet<String>()
     private val sent = LinkedHashSet<String>()
+    private val replyTimes = HashMap<String, MutableList<Long>>()
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
@@ -38,6 +39,9 @@ class WaService : NotificationListenerService() {
         } catch (_: Throwable) {
         }
     }
+
+    private fun parseList(s: String?): List<String> =
+        (s ?: "").split(",", "،", ";", "\n").map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun digits(s: String): String = s.filter { it.isDigit() }
 
@@ -79,17 +83,23 @@ class WaService : NotificationListenerService() {
         if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
         val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
         if (!prefs.getBoolean("flutter.wa_on", false)) return
-        val entries = (prefs.getString("flutter.wa_allowed", "") ?: "")
-            .split(",", "،", ";", "\n")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        if (entries.isEmpty()) return
+        val allMode = prefs.getBoolean("flutter.wa_all", false)
+        val entries = parseList(prefs.getString("flutter.wa_allowed", ""))
+        val blocked = parseList(prefs.getString("flutter.wa_block", ""))
+        if (!allMode && entries.isEmpty()) return
 
         val n = sbn.notification
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
-        if (!isAllowed(title, entries)) return
+        if (allMode) {
+            if (extras.getBoolean("android.isGroupConversation", false) ||
+                extras.getCharSequence("android.conversationTitle") != null
+            ) return
+            if (blocked.isNotEmpty() && isAllowed(title, blocked)) return
+        } else if (!isAllowed(title, entries)) {
+            return
+        }
 
         val texts = ArrayList<String>()
         val keys = ArrayList<String>()
@@ -126,6 +136,13 @@ class WaService : NotificationListenerService() {
         val userText = fresh.joinToString("\n")
 
         val action = findReply(n) ?: return
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            val l = replyTimes.getOrPut(title) { mutableListOf() }
+            l.removeAll { it < now - 600000 }
+            if (l.size >= 6) return
+            l.add(now)
+        }
         Thread {
             try {
                 val cfg = JSONObject(prefs.getString("flutter.cfg", "{}") ?: "{}")
