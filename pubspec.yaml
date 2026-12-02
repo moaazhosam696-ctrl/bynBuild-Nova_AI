@@ -1,0 +1,24 @@
+name: ai_chat
+description: AI chat client for OpenAI-compatible models.
+publish_to: 'none'
+version: 1.2.0+3
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  http: ^1.2.2
+  shared_preferences: ^2.3.3
+  flutter_markdown: ^0.7.4+1
+  file_picker: ^8.1.6
+  image_picker: ^1.1.2
+  path_provider: ^2.1.5
+  package_info_plus: ^8.1.2
+  open_filex: ^4.5.0
+
+flutter:
+  uses-material-design: true

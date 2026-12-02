@@ -1,0 +1,641 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:image_picker/image_picker.dart';
+import 'data.dart';
+import 'settings_page.dart';
+import 'update.dart';
+
+class ChatPage extends StatefulWidget {
+  final AppState st;
+  const ChatPage(this.st, {super.key});
+  @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  final _ctl = TextEditingController();
+  final _scroll = ScrollController();
+  final _picker = ImagePicker();
+  final List<Att> _pending = [];
+  StreamSubscription<String>? _sub;
+  Chat? _chat;
+  Msg? _reply;
+  bool _busy = false;
+  String? _error;
+
+  AppState get st => widget.st;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final u = await checkUpdate();
+        if (u != null && mounted) await showUpdateDialog(context, u);
+      } catch (_) {}
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _ctl.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrollDown() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsPage(st)));
+  }
+
+  void _send([String? preset]) {
+    final text = (preset ?? _ctl.text).trim();
+    if ((text.isEmpty && _pending.isEmpty) || _busy) return;
+    if (!st.cfg.ready) {
+      _openSettings();
+      return;
+    }
+    final chat = st.current;
+    final atts = List<Att>.from(_pending);
+    _pending.clear();
+    chat.msgs.add(Msg('user', text, atts: atts));
+    if (chat.msgs.length == 1) {
+      final t = text.isNotEmpty ? text : atts.first.name;
+      chat.title = t.length > 30 ? '${t.substring(0, 30)}…' : t;
+    }
+    final reply = Msg('assistant', '');
+    chat.msgs.add(reply);
+    _chat = chat;
+    _reply = reply;
+    _ctl.clear();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _scrollDown();
+    final history = chat.msgs.sublist(0, chat.msgs.length - 1);
+    _sub = chatStream(st.cfg, history).listen(
+      (d) {
+        reply.content += d;
+        if (mounted) setState(() {});
+        _scrollDown();
+      },
+      onError: (Object e) => _finish(e.toString()),
+      onDone: () => _finish(),
+      cancelOnError: true,
+    );
+  }
+
+  void _finish([String? err]) {
+    _sub = null;
+    final chat = _chat, reply = _reply;
+    if (chat != null && reply != null && reply.content.isEmpty) {
+      chat.msgs.remove(reply);
+    }
+    _chat = null;
+    _reply = null;
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
+    }
+    st.save();
+  }
+
+  void _stop() {
+    if (!_busy) return;
+    _sub?.cancel();
+    _finish();
+  }
+
+  void _snack(String s) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
+
+  Future<void> _attach(String kind) async {
+    if (_pending.length >= 6) {
+      _snack('الحد الأقصى 6 مرفقات في الرسالة.');
+      return;
+    }
+    try {
+      String? path;
+      var name = '';
+      if (kind == 'camera' || kind == 'gallery') {
+        final x = await _picker.pickImage(
+          source: kind == 'camera' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 1600,
+          imageQuality: 85,
+        );
+        if (x == null) return;
+        path = x.path;
+        name = x.name;
+      } else {
+        final r = await FilePicker.platform.pickFiles(
+          type: kind == 'audio' ? FileType.audio : FileType.custom,
+          allowedExtensions: kind == 'audio' ? null : textExts,
+        );
+        if (r == null || r.files.isEmpty || r.files.first.path == null) return;
+        path = r.files.first.path;
+        name = r.files.first.name;
+      }
+      final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+      if (kind == 'audio' &&
+          st.cfg.sttModel.trim().isEmpty &&
+          ext != 'mp3' &&
+          ext != 'wav') {
+        _snack('هذه الصيغة تحتاج "نموذج تفريغ الصوت" في الإعدادات (مثل whisper-1)، أو اختر ملف mp3 / wav.');
+        return;
+      }
+      final k = kind == 'audio' ? 'audio' : (kind == 'text' ? 'text' : 'image');
+      final att = await saveAtt(k, path!, name);
+      if (mounted) setState(() => _pending.add(att));
+    } on ApiError catch (e) {
+      _snack(e.msg);
+    } catch (_) {
+      _snack('تعذّر إرفاق الملف.');
+    }
+  }
+
+  void _attachSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final o in const [
+              ['camera', 'التقاط صورة', Icons.photo_camera_outlined],
+              ['gallery', 'صورة من المعرض', Icons.image_outlined],
+              ['text', 'ملف نصي أو برمجي', Icons.description_outlined],
+              ['audio', 'ملف صوتي', Icons.audiotrack_outlined],
+            ])
+              ListTile(
+                leading: Icon(o[2] as IconData),
+                title: Text(o[1] as String),
+                onTap: () {
+                  Navigator.pop(c);
+                  _attach(o[0] as String);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _viewImage(String path) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+        body: Center(child: InteractiveViewer(child: Image.file(File(path)))),
+      ),
+    ));
+  }
+
+  Widget _attView(Att a, {bool big = false}) {
+    final cs = Theme.of(context).colorScheme;
+    if (a.kind == 'image') {
+      return GestureDetector(
+        onTap: () => _viewImage(a.path),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.file(
+            File(a.path),
+            height: big ? 160 : 56,
+            width: big ? null : 56,
+            fit: BoxFit.cover,
+            cacheWidth: 600,
+            errorBuilder: (_, __, ___) => Container(
+              height: big ? 80 : 56,
+              width: big ? 80 : 56,
+              color: cs.surfaceContainerHighest,
+              child: const Icon(Icons.broken_image_outlined),
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      height: big ? null : 56,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(a.kind == 'audio' ? Icons.audiotrack_rounded : Icons.description_outlined,
+              size: 18),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Text(a.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.ltr),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pendingBar() {
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 70,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: _pending.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final a = _pending[i];
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 10, end: 6),
+                child: _attView(a),
+              ),
+              PositionedDirectional(
+                top: 0,
+                end: 0,
+                child: InkWell(
+                  onTap: () {
+                    deleteAtt(a);
+                    setState(() => _pending.removeAt(i));
+                  },
+                  child: CircleAvatar(
+                    radius: 10,
+                    backgroundColor: cs.inverseSurface,
+                    child: Icon(Icons.close, size: 12, color: cs.onInverseSurface),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: st,
+      builder: (context, _) {
+        final chat = st.current;
+        final cs = Theme.of(context).colorScheme;
+        return Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(chat.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium),
+                if (st.cfg.model.isNotEmpty)
+                  Text(st.cfg.model,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.ltr,
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'محادثة جديدة',
+                icon: const Icon(Icons.add_comment_outlined),
+                onPressed: () {
+                  _stop();
+                  st.newChat();
+                },
+              ),
+              IconButton(
+                tooltip: 'الإعدادات',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: _openSettings,
+              ),
+            ],
+          ),
+          drawer: _drawer(),
+          body: Column(
+            children: [
+              Expanded(
+                child: chat.msgs.isEmpty
+                    ? _empty()
+                    : ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        itemCount: chat.msgs.length,
+                        itemBuilder: (_, i) =>
+                            _msg(chat.msgs[i], _busy && i == chat.msgs.length - 1),
+                      ),
+              ),
+              if (_error != null) _errorBar(),
+              _input(),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _errorBar() {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: cs.errorContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(_error!, style: TextStyle(color: cs.onErrorContainer)),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close, size: 18, color: cs.onErrorContainer),
+            onPressed: () => setState(() => _error = null),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _empty() {
+    final cs = Theme.of(context).colorScheme;
+    const prompts = [
+      'اشرح لي مفهومًا علميًا بشكل مبسّط',
+      'ساعدني في كتابة بريد رسمي',
+      'اكتب لي دالة بلغة Python',
+    ];
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.chat_bubble_outline_rounded, size: 40, color: cs.primary),
+            const SizedBox(height: 16),
+            Text('كيف أساعدك اليوم؟',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 20),
+            if (!st.cfg.ready) ...[
+              Text('حدّد عنوان الخادم واسم النموذج من الإعدادات للبدء.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                onPressed: _openSettings,
+                child: const Text('فتح الإعدادات'),
+              ),
+            ] else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final p in prompts)
+                    ActionChip(label: Text(p), onPressed: () => _send(p)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _msg(Msg m, bool streaming) {
+    final cs = Theme.of(context).colorScheme;
+    final dir = dirOf(m.content);
+    if (m.role == 'user') {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .85),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (m.atts.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [for (final a in m.atts) _attView(a, big: true)],
+                  ),
+                if (m.atts.isNotEmpty && m.content.isNotEmpty)
+                  const SizedBox(height: 8),
+                if (m.content.isNotEmpty)
+                  SelectableText(
+                    m.content,
+                    textDirection: dir,
+                    style: const TextStyle(height: 1.5),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (m.content.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(4),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: Directionality(
+                textDirection: dir,
+                child: MarkdownBody(
+                  data: m.content,
+                  selectable: true,
+                  styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                    p: const TextStyle(fontSize: 16, height: 1.6),
+                    code: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 14,
+                      backgroundColor: cs.surfaceContainerHighest,
+                    ),
+                    codeblockDecoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (!streaming && m.content.isNotEmpty)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              tooltip: 'نسخ',
+              icon: const Icon(Icons.copy_rounded),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: m.content));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('تم النسخ'),
+                    duration: Duration(seconds: 1),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _input() {
+    final cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_pending.isNotEmpty) _pendingBar(),
+          Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 12, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            SizedBox(
+              height: 48,
+              child: IconButton(
+                tooltip: 'إرفاق',
+                icon: const Icon(Icons.attach_file_rounded),
+                onPressed: _busy ? null : _attachSheet,
+              ),
+            ),
+            Expanded(
+              child: TextField(
+                controller: _ctl,
+                minLines: 1,
+                maxLines: 6,
+                keyboardType: TextInputType.multiline,
+                decoration: InputDecoration(
+                  hintText: 'اكتب رسالتك...',
+                  filled: true,
+                  fillColor: cs.surfaceContainerHighest,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              style: IconButton.styleFrom(
+                fixedSize: const Size(48, 48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => _busy ? _stop() : _send(),
+              icon: Icon(_busy ? Icons.stop_rounded : Icons.arrow_upward_rounded),
+            ),
+          ],
+        ),
+      ),
+        ],
+      ),
+    );
+  }
+
+  Widget _drawer() {
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          children: [
+            ListTile(
+              title: Text('المحادثات', style: Theme.of(context).textTheme.titleLarge),
+              trailing: IconButton(
+                icon: const Icon(Icons.add),
+                onPressed: () {
+                  _stop();
+                  st.newChat();
+                  Navigator.pop(context);
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.builder(
+                itemCount: st.chats.length,
+                itemBuilder: (_, i) {
+                  final ch = st.chats[i];
+                  return ListTile(
+                    selected: i == st.cur,
+                    title: Text(ch.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () {
+                      _stop();
+                      st.select(i);
+                      Navigator.pop(context);
+                    },
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () {
+                        _stop();
+                        st.remove(i);
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('الإعدادات'),
+              onTap: () {
+                Navigator.pop(context);
+                _openSettings();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

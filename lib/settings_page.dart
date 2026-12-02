@@ -1,0 +1,259 @@
+import 'package:flutter/material.dart';
+import 'data.dart';
+import 'update.dart';
+
+class SettingsPage extends StatefulWidget {
+  final AppState st;
+  const SettingsPage(this.st, {super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final TextEditingController _url, _key, _model, _sys, _stt;
+  late double _temp;
+  bool _hide = true;
+  bool _loading = false;
+  bool _checking = false;
+  String _ver = '';
+  String? _urlErr, _modelErr;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.st.cfg;
+    _url = TextEditingController(text: c.baseUrl)..addListener(() => setState(() {}));
+    _key = TextEditingController(text: c.apiKey);
+    _model = TextEditingController(text: c.model);
+    _sys = TextEditingController(text: c.system);
+    _stt = TextEditingController(text: c.sttModel);
+    _temp = c.temp;
+    currentVersion().then((v) {
+      if (mounted) setState(() => _ver = v);
+    });
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _key.dispose();
+    _model.dispose();
+    _sys.dispose();
+    _stt.dispose();
+    super.dispose();
+  }
+
+  Cfg _cfg() => Cfg(
+        baseUrl: _url.text.trim(),
+        apiKey: _key.text.trim(),
+        model: _model.text.trim(),
+        system: _sys.text.trim(),
+        sttModel: _stt.text.trim(),
+        temp: _temp,
+      );
+
+  bool _validUrl(String s) {
+    final u = Uri.tryParse(s);
+    return u != null && (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty;
+  }
+
+  void _save() {
+    final c = _cfg();
+    setState(() {
+      _urlErr = _validUrl(c.baseUrl) ? null : 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https';
+      _modelErr = c.model.isEmpty ? 'أدخل اسم النموذج' : null;
+    });
+    if (_urlErr != null || _modelErr != null) return;
+    widget.st.cfg = c;
+    widget.st.save();
+    Navigator.pop(context);
+  }
+
+  Future<void> _pickModel() async {
+    if (!_validUrl(_url.text.trim())) {
+      setState(() => _urlErr = 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _urlErr = null;
+    });
+    try {
+      final list = await fetchModels(_cfg());
+      if (!mounted) return;
+      if (list.isEmpty) {
+        _snack('لا توجد نماذج متاحة.');
+        return;
+      }
+      final picked = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .6),
+          child: ListView.builder(
+            itemCount: list.length,
+            itemBuilder: (_, i) => ListTile(
+              title: Text(list[i], textDirection: TextDirection.ltr),
+              onTap: () => Navigator.pop(context, list[i]),
+            ),
+          ),
+        ),
+      );
+      if (picked != null) setState(() => _model.text = picked);
+    } catch (e) {
+      _snack(e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    setState(() => _checking = true);
+    try {
+      final u = await checkUpdate();
+      if (!mounted) return;
+      if (u == null) {
+        _snack('أنت تستخدم أحدث إصدار.');
+      } else {
+        await showUpdateDialog(context, u);
+      }
+    } catch (e) {
+      _snack(e.toString());
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  void _snack(String s) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('المزوّد', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in presets.entries)
+                ChoiceChip(
+                  label: Text(e.key),
+                  selected: _url.text.trim() == e.value,
+                  onSelected: (_) => setState(() => _url.text = e.value),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(
+              labelText: 'عنوان الخادم (Base URL)',
+              border: const OutlineInputBorder(),
+              errorText: _urlErr,
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _key,
+            obscureText: _hide,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: 'مفتاح API (اختياري للخوادم المحلية)',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                onPressed: () => setState(() => _hide = !_hide),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _model,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'النموذج',
+              border: const OutlineInputBorder(),
+              errorText: _modelErr,
+              suffixIcon: _loading
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: 'جلب قائمة النماذج',
+                      icon: const Icon(Icons.list_rounded),
+                      onPressed: _pickModel,
+                    ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _stt,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'نموذج تفريغ الصوت (اختياري)',
+              helperText:
+                  'مثل whisper-1 (OpenAI) أو whisper-large-v3 (Groq). إن تُرك فارغًا يُرسل الصوت كما هو (mp3 / wav) للنماذج التي تدعمه.',
+              helperMaxLines: 3,
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _sys,
+            minLines: 2,
+            maxLines: 5,
+            decoration: const InputDecoration(
+              labelText: 'تعليمات النظام (اختياري)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('درجة الإبداع: ${_temp.toStringAsFixed(1)}',
+              style: Theme.of(context).textTheme.labelLarge),
+          Slider(
+            value: _temp,
+            min: 0,
+            max: 2,
+            divisions: 20,
+            label: _temp.toStringAsFixed(1),
+            onChanged: (v) => setState(() => _temp = v),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(onPressed: _save, child: const Text('حفظ')),
+          const SizedBox(height: 24),
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('التحديثات'),
+            subtitle: Text('الإصدار الحالي: $_ver', textDirection: TextDirection.ltr),
+            trailing: _checking
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : OutlinedButton(onPressed: _checkUpdate, child: const Text('تحقق')),
+          ),
+        ],
+      ),
+    );
+  }
+}
