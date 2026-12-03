@@ -27,14 +27,8 @@ jobs:
         run: |
           flutter create --platforms=android --project-name ai_chat --org com.aichat .
           rm -rf test
-          test -d icons || { echo "مجلد icons غير موجود في المستودع"; exit 1; }
-          cp -r icons/. android/app/src/main/res/
-          D=$(dirname "$(find android/app/src/main/kotlin -name MainActivity.kt | head -n 1)")
-          cp native/*.kt "$D/"
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|</application>|    <service android:name=".WaService" android:exported="true" android:label="AI Chat" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">\n            <intent-filter>\n                <action android:name="android.service.notification.NotificationListenerService" />\n            </intent-filter>\n        </service>\n    </application>|' $M
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.READ_CONTACTS" />\n    <application android:usesCleartextTraffic="true"|' $M
-          grep -q 'android:icon="@mipmap/ic_launcher"' $M || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application android:usesCleartextTraffic="true"|' $M
           sed -i 's|android:label="[^"]*"|android:label="AI Chat"|' $M
       - run: flutter pub get
       - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=GITHUB_REPO=${{ github.repository }}

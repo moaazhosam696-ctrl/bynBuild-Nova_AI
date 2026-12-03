@@ -1,14 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
-import 'package:archive/archive.dart' as ar;
-import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 const textExts = [
   'txt', 'md', 'json', 'csv', 'xml', 'html', 'css', 'js', 'ts', 'py', 'dart',
@@ -17,7 +13,7 @@ const textExts = [
 ];
 
 class Att {
-  String kind; // image | audio | text | pdf | zip
+  String kind; // image | audio | text
   String name;
   String path;
   String? text; // audio transcript cache
@@ -69,34 +65,106 @@ class Chat {
       );
 }
 
-class Cfg {
-  String baseUrl, apiKey, model, system, sttModel;
-  double temp;
-  Cfg({
-    this.baseUrl = 'https://openrouter.ai/api/v1',
+/// مزوّد واحد: اسم + عنوان + مفتاح + نموذج
+class Provider {
+  String name;
+  String baseUrl;
+  String apiKey;
+  String model;
+  String sttModel;
+  Provider({
+    this.name = '',
+    this.baseUrl = '',
     this.apiKey = '',
     this.model = '',
-    this.system = '',
     this.sttModel = '',
-    this.temp = 0.7,
   });
   bool get ready => baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
   Map<String, dynamic> toJson() => {
+        'name': name,
         'baseUrl': baseUrl,
         'apiKey': apiKey,
         'model': model,
-        'system': system,
         'sttModel': sttModel,
-        'temp': temp,
       };
-  factory Cfg.fromJson(Map<String, dynamic> j) => Cfg(
+  factory Provider.fromJson(Map<String, dynamic> j) => Provider(
+        name: (j['name'] as String?) ?? '',
         baseUrl: (j['baseUrl'] as String?) ?? '',
         apiKey: (j['apiKey'] as String?) ?? '',
         model: (j['model'] as String?) ?? '',
-        system: (j['system'] as String?) ?? '',
         sttModel: (j['sttModel'] as String?) ?? '',
-        temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
       );
+  Provider copy() => Provider(
+        name: name,
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        model: model,
+        sttModel: sttModel,
+      );
+}
+
+class Cfg {
+  String system;
+  double temp;
+  List<Provider> providers;
+  int activeProvider;
+  Cfg({
+    this.system = '',
+    this.temp = 0.7,
+    List<Provider>? providers,
+    this.activeProvider = 0,
+  }) : providers = providers ??
+            [
+              Provider(
+                name: 'OpenRouter',
+                baseUrl: 'https://openrouter.ai/api/v1',
+              ),
+            ];
+
+  Provider get provider {
+    if (providers.isEmpty) {
+      providers.add(Provider(name: 'مزوّد جديد'));
+    }
+    if (activeProvider < 0 || activeProvider >= providers.length) {
+      activeProvider = 0;
+    }
+    return providers[activeProvider];
+  }
+
+  bool get ready => provider.ready;
+
+  Map<String, dynamic> toJson() => {
+        'system': system,
+        'temp': temp,
+        'providers': providers.map((e) => e.toJson()).toList(),
+        'activeProvider': activeProvider,
+      };
+
+  factory Cfg.fromJson(Map<String, dynamic> j) {
+    final list = ((j['providers'] as List?) ?? [])
+        .map((e) => Provider.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    // ترحيل الإعدادات القديمة (baseUrl/apiKey/model/sttModel كحقول مباشرة)
+    if (list.isEmpty) {
+      final oldUrl = (j['baseUrl'] as String?) ?? '';
+      final oldKey = (j['apiKey'] as String?) ?? '';
+      final oldModel = (j['model'] as String?) ?? '';
+      final oldStt = (j['sttModel'] as String?) ?? '';
+      list.add(Provider(
+        name: oldUrl.isNotEmpty ? 'مزوّد مخصص' : 'OpenRouter',
+        baseUrl: oldUrl.isNotEmpty ? oldUrl : 'https://openrouter.ai/api/v1',
+        apiKey: oldKey,
+        model: oldModel,
+        sttModel: oldStt,
+      ));
+    }
+    return Cfg(
+      system: (j['system'] as String?) ?? '',
+      temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
+      providers: list,
+      activeProvider: (j['activeProvider'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 const presets = <String, String>{
@@ -104,6 +172,8 @@ const presets = <String, String>{
   'OpenAI': 'https://api.openai.com/v1',
   'Groq': 'https://api.groq.com/openai/v1',
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
+  'DeepSeek': 'https://api.deepseek.com/v1',
+  'Mistral': 'https://api.mistral.ai/v1',
   'Ollama': 'http://localhost:11434/v1',
 };
 
@@ -217,7 +287,7 @@ class ApiError implements Exception {
   String toString() => msg;
 }
 
-String _base(Cfg c) {
+String _base(Provider c) {
   var b = c.baseUrl.trim();
   while (b.endsWith('/')) {
     b = b.substring(0, b.length - 1);
@@ -225,7 +295,7 @@ String _base(Cfg c) {
   return b;
 }
 
-Map<String, String> _headers(Cfg c) => {
+Map<String, String> _headers(Provider c) => {
       'Content-Type': 'application/json',
       if (c.apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${c.apiKey.trim()}',
     };
@@ -260,7 +330,7 @@ String _httpErr(int code, String body) {
   return detail.isEmpty ? base : '$base\n$detail';
 }
 
-Future<String> _transcribe(Cfg c, Att a) async {
+Future<String> _transcribe(Provider c, Att a) async {
   final req = http.MultipartRequest('POST', Uri.parse('${_base(c)}/audio/transcriptions'))
     ..fields['model'] = c.sttModel.trim();
   if (c.apiKey.trim().isNotEmpty) {
@@ -276,45 +346,8 @@ Future<String> _transcribe(Cfg c, Att a) async {
   return t;
 }
 
-const _maxPdfChars = 60000;
-const _maxZipChars = 100000;
-
-String _pdfText(Uint8List bytes) {
-  final doc = sf.PdfDocument(inputBytes: bytes);
-  try {
-    final t = sf.PdfTextExtractor(doc).extractText().trim();
-    return t.length > _maxPdfChars
-        ? '${t.substring(0, _maxPdfChars)}\n[... تم اقتطاع باقي المحتوى]'
-        : t;
-  } finally {
-    doc.dispose();
-  }
-}
-
-String _zipText(Uint8List bytes) {
-  final archive = ar.ZipDecoder().decodeBytes(bytes);
-  final files = archive.files.where((f) => f.isFile).toList();
-  final sb = StringBuffer('محتويات الأرشيف (${files.length} ملف):\n');
-  for (final f in files.take(100)) {
-    sb.writeln('- ${f.name}');
-  }
-  if (files.length > 100) sb.writeln('- ...');
-  var used = 0;
-  var n = 0;
-  for (final f in files) {
-    final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : '';
-    if (!textExts.contains(ext) || f.size > 100 * 1024) continue;
-    if (used >= _maxZipChars || n >= 40) break;
-    final t = utf8.decode(f.content as List<int>, allowMalformed: true);
-    sb.writeln('\n--- ${f.name} ---\n$t');
-    used += t.length;
-    n++;
-  }
-  final out = sb.toString();
-  return out.length > _maxZipChars + 5000 ? out.substring(0, _maxZipChars + 5000) : out;
-}
-
 Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
+  final p = c.provider;
   final out = <Map<String, dynamic>>[
     if (c.system.trim().isNotEmpty) {'role': 'system', 'content': c.system.trim()},
   ];
@@ -343,8 +376,8 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
           'image_url': {'url': 'data:$mime;base64,${base64Encode(await f.readAsBytes())}'},
         });
       } else if (a.kind == 'audio') {
-        if (c.sttModel.trim().isNotEmpty) {
-          a.text ??= await _transcribe(c, a);
+        if (p.sttModel.trim().isNotEmpty) {
+          a.text ??= await _transcribe(p, a);
           text += '\n\n[تفريغ صوتي: ${a.name}]\n${a.text}';
         } else if (a.ext == 'mp3' || a.ext == 'wav') {
           parts.add({
@@ -354,19 +387,6 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
         } else {
           throw ApiError('صيغة الصوت غير مدعومة. استخدم mp3 أو wav، أو حدّد نموذج تفريغ في الإعدادات.');
         }
-      } else if (a.kind == 'pdf' || a.kind == 'zip') {
-        try {
-          a.text ??= await compute(
-              a.kind == 'pdf' ? _pdfText : _zipText, await f.readAsBytes());
-        } catch (_) {
-          throw ApiError('تعذّر قراءة الملف "${a.name}" (قد يكون تالفًا أو مشفّرًا).');
-        }
-        final t = a.text!;
-        final label = a.kind == 'pdf' ? 'ملف PDF' : 'ملف ZIP';
-        text += '\n\n[$label: ${a.name}]\n' +
-            (t.isEmpty
-                ? '[لم يُستخرج نص من الملف، قد يكون صورًا ممسوحة ضوئيًا]'
-                : '```\n$t\n```');
       } else {
         final s = utf8.decode(await f.readAsBytes(), allowMalformed: true);
         text += '\n\n[ملف: ${a.name}]\n```\n$s\n```';
@@ -390,12 +410,13 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
 
 Stream<String> chatStream(Cfg c, List<Msg> history) async* {
   final client = http.Client();
+  final p = c.provider;
   try {
     final msgs = await _build(c, history);
-    final req = http.Request('POST', Uri.parse('${_base(c)}/chat/completions'))
-      ..headers.addAll(_headers(c))
+    final req = http.Request('POST', Uri.parse('${_base(p)}/chat/completions'))
+      ..headers.addAll(_headers(p))
       ..body = jsonEncode({
-        'model': c.model.trim(),
+        'model': p.model.trim(),
         'messages': msgs,
         'temperature': c.temp,
         'stream': true,
@@ -432,10 +453,10 @@ Stream<String> chatStream(Cfg c, List<Msg> history) async* {
   }
 }
 
-Future<List<String>> fetchModels(Cfg c) async {
+Future<List<String>> fetchModels(Provider p) async {
   try {
     final r = await http
-        .get(Uri.parse('${_base(c)}/models'), headers: _headers(c))
+        .get(Uri.parse('${_base(p)}/models'), headers: _headers(p))
         .timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw ApiError(_httpErr(r.statusCode, r.body));
     final j = jsonDecode(utf8.decode(r.bodyBytes));

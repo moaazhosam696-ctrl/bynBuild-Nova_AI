@@ -11,12 +11,41 @@ Future<void> main() async {
 }
 
 ThemeData _theme(Brightness b) {
-  final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF3D5AFE), brightness: b);
+  // لون مصري ذهبي-أخضر مميز
+  final cs = ColorScheme.fromSeed(
+    seedColor: const Color(0xFFC9A227), // ذهبي مصري
+    brightness: b,
+  );
   return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
-    appBarTheme: const AppBarTheme(scrolledUnderElevation: 0, centerTitle: false),
-    drawerTheme: const DrawerThemeData(shape: RoundedRectangleBorder()),
+    appBarTheme: const AppBarTheme(
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+    ),
+    drawerTheme: const DrawerThemeData(
+      shape: RoundedRectangleBorder(),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      filled: true,
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+      ),
+    ),
   );
 }
 
@@ -27,7 +56,7 @@ class App extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AI Chat',
+      title: 'Egyptian AI',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar'), Locale('en')],
