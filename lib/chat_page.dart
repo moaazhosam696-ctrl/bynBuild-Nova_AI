@@ -154,7 +154,7 @@ class _ChatPageState extends State<ChatPage> {
       }
       final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
       if (kind == 'audio' &&
-          st.cfg.sttModel.trim().isEmpty &&
+          st.cfg.provider.sttModel.trim().isEmpty &&
           ext != 'mp3' &&
           ext != 'wav') {
         _snack('هذه الصيغة تحتاج "نموذج تفريغ الصوت" في الإعدادات (مثل whisper-1)، أو اختر ملف mp3 / wav.');
@@ -311,8 +311,8 @@ class _ChatPageState extends State<ChatPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium),
-                if (st.cfg.model.isNotEmpty)
-                  Text(st.cfg.model,
+                if (st.cfg.provider.model.isNotEmpty)
+                  Text(st.cfg.provider.model,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textDirection: TextDirection.ltr,
