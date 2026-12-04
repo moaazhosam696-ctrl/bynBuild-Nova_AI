@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'auth.dart';
 import 'data.dart';
 import 'update.dart';
+import 'wa_section.dart';
 
 class SettingsPage extends StatefulWidget {
   final AppState st;
@@ -10,103 +12,212 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late Cfg _cfg;
-  late TextEditingController _sys;
+  late final TextEditingController _url, _key, _model, _sys, _stt;
   late double _temp;
-  bool _hideKey = true;
+  List<String> _keys = [];
+  int _active = 0;
+  bool _signing = false;
+  bool _hide = true;
   bool _loading = false;
   bool _checking = false;
   String _ver = '';
-  int _selectedProvider = 0;
-
-  // Controllers للمزود المحدد
-  late TextEditingController _name, _url, _key, _model, _stt;
   String? _urlErr, _modelErr;
 
   @override
   void initState() {
     super.initState();
-    _cfg = widget.st.cfg;
-    _sys = TextEditingController(text: _cfg.system);
-    _temp = _cfg.temp;
-    _selectedProvider = _cfg.activeProvider.clamp(0, _cfg.providers.length - 1);
-    _initProviderControllers();
+    final c = widget.st.cfg;
+    _url = TextEditingController(text: c.baseUrl)..addListener(() => setState(() {}));
+    _key = TextEditingController();
+    _model = TextEditingController(text: c.model);
+    _sys = TextEditingController(text: c.system);
+    _stt = TextEditingController(text: c.sttModel);
+    _temp = c.temp;
+    _keys = List<String>.from(c.keys);
+    _active = c.keyIdx;
     currentVersion().then((v) {
       if (mounted) setState(() => _ver = v);
     });
   }
 
-  void _initProviderControllers() {
-    final p = _cfg.providers[_selectedProvider];
-    _name = TextEditingController(text: p.name);
-    _url = TextEditingController(text: p.baseUrl);
-    _key = TextEditingController(text: p.apiKey);
-    _model = TextEditingController(text: p.model);
-    _stt = TextEditingController(text: p.sttModel);
-    _urlErr = null;
-    _modelErr = null;
-  }
-
-  void _disposeProviderControllers() {
-    _name.dispose();
+  @override
+  void dispose() {
     _url.dispose();
     _key.dispose();
     _model.dispose();
-    _stt.dispose();
-  }
-
-  @override
-  void dispose() {
-    _disposeProviderControllers();
     _sys.dispose();
+    _stt.dispose();
     super.dispose();
   }
 
-  void _selectProvider(int i) {
-    // حفظ التعديلات الحالية قبل التبديل
-    _saveCurrentProvider();
-    setState(() {
-      _selectedProvider = i;
-      _cfg.activeProvider = i;
-      _disposeProviderControllers();
-      _initProviderControllers();
-    });
+  Cfg _cfg() {
+    final ks = List<String>.from(_keys);
+    final pending = _key.text.trim();
+    if (pending.isNotEmpty && !ks.contains(pending)) ks.add(pending);
+    return Cfg(
+      baseUrl: _url.text.trim(),
+      keys: ks,
+      keyIdx: ks.isEmpty ? 0 : _active.clamp(0, ks.length - 1),
+      model: _model.text.trim(),
+      system: _sys.text.trim(),
+      sttModel: _stt.text.trim(),
+      temp: _temp,
+    );
   }
 
-  void _saveCurrentProvider() {
-    final p = _cfg.providers[_selectedProvider];
-    p.name = _name.text.trim();
-    p.baseUrl = _url.text.trim();
-    p.apiKey = _key.text.trim();
-    p.model = _model.text.trim();
-    p.sttModel = _stt.text.trim();
-  }
-
-  void _addProvider() {
-    _saveCurrentProvider();
-    setState(() {
-      _cfg.providers.add(Provider(name: 'مزوّد ${_cfg.providers.length + 1}'));
-      _selectedProvider = _cfg.providers.length - 1;
-      _cfg.activeProvider = _selectedProvider;
-      _disposeProviderControllers();
-      _initProviderControllers();
-    });
-  }
-
-  void _removeProvider(int i) {
-    if (_cfg.providers.length <= 1) {
-      _snack('يجب أن يبقى مزوّد واحد على الأقل.');
+  void _addKey() {
+    final k = _key.text.trim();
+    if (k.isEmpty) return;
+    if (_keys.contains(k)) {
+      _snack('هذا المفتاح مضاف مسبقًا.');
       return;
     }
     setState(() {
-      _cfg.providers.removeAt(i);
-      if (_selectedProvider >= _cfg.providers.length) {
-        _selectedProvider = _cfg.providers.length - 1;
-      }
-      _cfg.activeProvider = _selectedProvider.clamp(0, _cfg.providers.length - 1);
-      _disposeProviderControllers();
-      _initProviderControllers();
+      _keys.add(k);
+      _key.clear();
     });
+  }
+
+  void _removeKey(int i) {
+    setState(() {
+      _keys.removeAt(i);
+      if (_keys.isEmpty) {
+        _active = 0;
+      } else if (i < _active) {
+        _active--;
+      } else if (_active >= _keys.length) {
+        _active = _keys.length - 1;
+      }
+    });
+  }
+
+  String _mask(String k) {
+    if (!_hide) return k;
+    return k.length <= 8 ? '••••••••' : '••••••••${k.substring(k.length - 4)}';
+  }
+
+  void _syncFromState() {
+    final c = widget.st.cfg;
+    setState(() {
+      _url.text = c.baseUrl;
+      _model.text = c.model;
+      _sys.text = c.system;
+      _stt.text = c.sttModel;
+      _temp = c.temp;
+      _keys = List<String>.from(c.keys);
+      _active = c.keyIdx;
+      _key.clear();
+    });
+  }
+
+  Future<void> _signIn() async {
+    setState(() => _signing = true);
+    try {
+      final a = await googleSignIn();
+      if (a == null) return;
+      await widget.st.setAccount(a);
+      _syncFromState();
+      _snack('تم تسجيل الدخول: ${a.email}');
+    } catch (e) {
+      final m = '$e';
+      _snack(m.contains('ApiException: 10') || m.contains('sign_in_failed')
+          ? 'فشل تسجيل الدخول: تأكد من إعداد OAuth في Google Cloud (اسم الحزمة وبصمة SHA-1).'
+          : 'فشل تسجيل الدخول: $m');
+    } finally {
+      if (mounted) setState(() => _signing = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    await googleSignOut();
+    await widget.st.setAccount(null);
+    _syncFromState();
+    _snack('تم تسجيل الخروج.');
+  }
+
+  Widget _accountCard() {
+    final a = widget.st.acc;
+    if (a == null) {
+      return OutlinedButton.icon(
+        onPressed: _signing ? null : _signIn,
+        icon: _signing
+            ? const SizedBox(
+                width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.account_circle_outlined),
+        label: const Text('تسجيل الدخول بحساب Google'),
+      );
+    }
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundImage: a.photo != null ? NetworkImage(a.photo!) : null,
+          child: a.photo == null ? const Icon(Icons.person) : null,
+        ),
+        title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(a.email, textDirection: TextDirection.ltr),
+        trailing: TextButton(onPressed: _signOut, child: const Text('خروج')),
+      ),
+    );
+  }
+
+  Widget _keysSection() {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('مفاتيح API (${_keys.length})', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 4),
+        Text(
+          'اختر المفتاح النشط. عند انتهاء الحد أو الرصيد أو رفض المفتاح يتبدّل التطبيق تلقائيًا إلى التالي.',
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 4),
+        for (var i = 0; i < _keys.length; i++)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: Icon(
+              i == _active ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: i == _active ? cs.primary : null,
+            ),
+            title: Text('${i + 1}.  ${_mask(_keys[i])}',
+                textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis),
+            subtitle: i == _active ? const Text('النشط الآن') : null,
+            onTap: () => setState(() => _active = i),
+            trailing: IconButton(
+              tooltip: 'حذف',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _removeKey(i),
+            ),
+          ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _key,
+          obscureText: _hide,
+          textDirection: TextDirection.ltr,
+          autocorrect: false,
+          enableSuggestions: false,
+          onSubmitted: (_) => _addKey(),
+          decoration: InputDecoration(
+            labelText: 'إضافة مفتاح API (اختياري للخوادم المحلية)',
+            border: const OutlineInputBorder(),
+            prefixIcon: IconButton(
+              tooltip: 'إضافة',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: _addKey,
+            ),
+            suffixIcon: IconButton(
+              icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+              onPressed: () => setState(() => _hide = !_hide),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   bool _validUrl(String s) {
@@ -115,24 +226,19 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _save() {
-    _saveCurrentProvider();
-    final p = _cfg.providers[_selectedProvider];
+    final c = _cfg();
     setState(() {
-      _urlErr = _validUrl(p.baseUrl) ? null : 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https';
-      _modelErr = p.model.isEmpty ? 'أدخل اسم النموذج' : null;
+      _urlErr = _validUrl(c.baseUrl) ? null : 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https';
+      _modelErr = c.model.isEmpty ? 'أدخل اسم النموذج' : null;
     });
     if (_urlErr != null || _modelErr != null) return;
-    _cfg.system = _sys.text.trim();
-    _cfg.temp = _temp;
-    widget.st.cfg = _cfg;
+    widget.st.cfg = c;
     widget.st.save();
     Navigator.pop(context);
   }
 
   Future<void> _pickModel() async {
-    _saveCurrentProvider();
-    final p = _cfg.providers[_selectedProvider];
-    if (!_validUrl(p.baseUrl)) {
+    if (!_validUrl(_url.text.trim())) {
       setState(() => _urlErr = 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https');
       return;
     }
@@ -141,7 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _urlErr = null;
     });
     try {
-      final list = await fetchModels(p);
+      final list = await fetchModels(_cfg());
       if (!mounted) return;
       if (list.isEmpty) {
         _snack('لا توجد نماذج متاحة.');
@@ -150,12 +256,18 @@ class _SettingsPageState extends State<SettingsPage> {
       final picked = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => _ModelsSheet(models: list),
+        builder: (_) => ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .6),
+          child: ListView.builder(
+            itemCount: list.length,
+            itemBuilder: (_, i) => ListTile(
+              title: Text(list[i], textDirection: TextDirection.ltr),
+              onTap: () => Navigator.pop(context, list[i]),
+            ),
+          ),
+        ),
       );
-      if (picked != null) {
-        setState(() => _model.text = picked);
-        _saveCurrentProvider();
-      }
+      if (picked != null) setState(() => _model.text = picked);
     } catch (e) {
       _snack(e.toString());
     } finally {
@@ -187,420 +299,117 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('الإعدادات'),
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            child: FilledButton(
-              onPressed: _save,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-              ),
-              child: const Text('حفظ'),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('الإعدادات')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // ─── قسم المزودين ───
-          _SectionHeader(
-            icon: Icons.dns_rounded,
-            title: 'مزودو الخدمة',
-            subtitle: 'أضف أكثر من مزود وبدّل بينهم بسهولة',
-            color: cs.primary,
-          ),
-          const SizedBox(height: 12),
-
-          // شريط اختيار المزود
-          SizedBox(
-            height: 46,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _cfg.providers.length + 1,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                if (i == _cfg.providers.length) {
-                  // زر إضافة مزود
-                  return ActionChip(
-                    avatar: Icon(Icons.add_rounded, size: 18, color: cs.primary),
-                    label: const Text('إضافة'),
-                    onPressed: _addProvider,
-                  );
-                }
-                final p = _cfg.providers[i];
-                final sel = i == _selectedProvider;
-                return ChoiceChip(
-                  avatar: sel
-                      ? Icon(Icons.check_rounded, size: 16, color: cs.onPrimary)
-                      : null,
-                  label: Text(p.name.isEmpty ? 'مزوّد ${i + 1}' : p.name),
-                  selected: sel,
-                  onSelected: (_) => _selectProvider(i),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // بطاقة تفاصيل المزود المحدد
-          Card(
-            color: cs.surfaceContainerLow,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.tune_rounded, size: 20, color: cs.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'تفاصيل المزوّد',
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (_cfg.providers.length > 1)
-                        IconButton(
-                          tooltip: 'حذف هذا المزوّد',
-                          icon: Icon(Icons.delete_outline_rounded,
-                              size: 20, color: cs.error),
-                          onPressed: () => _removeProvider(_selectedProvider),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // اسم المزود
-                  TextField(
-                    controller: _name,
-                    decoration: const InputDecoration(
-                      labelText: 'اسم المزوّد',
-                      prefixIcon: Icon(Icons.label_outline_rounded),
-                    ),
-                    onChanged: (_) => _saveCurrentProvider(),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // اختيار سريع من presets
-                  SizedBox(
-                    height: 38,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: presets.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 6),
-                      itemBuilder: (_, i) {
-                        final e = presets.entries.elementAt(i);
-                        return ActionChip(
-                          label: Text(e.key, style: const TextStyle(fontSize: 12)),
-                          onPressed: () {
-                            setState(() => _url.text = e.value);
-                            _saveCurrentProvider();
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // عنوان الخادم
-                  TextField(
-                    controller: _url,
-                    keyboardType: TextInputType.url,
-                    textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
-                      labelText: 'عنوان الخادم (Base URL)',
-                      prefixIcon: const Icon(Icons.link_rounded),
-                      errorText: _urlErr,
-                    ),
-                    onChanged: (_) => _saveCurrentProvider(),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // مفتاح API
-                  TextField(
-                    controller: _key,
-                    obscureText: _hideKey,
-                    textDirection: TextDirection.ltr,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                      labelText: 'مفتاح API',
-                      helperText: 'اختياري للخوادم المحلية',
-                      prefixIcon: const Icon(Icons.key_rounded),
-                      suffixIcon: IconButton(
-                        icon: Icon(_hideKey
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined),
-                        onPressed: () => setState(() => _hideKey = !_hideKey),
-                      ),
-                    ),
-                    onChanged: (_) => _saveCurrentProvider(),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // النموذج
-                  TextField(
-                    controller: _model,
-                    textDirection: TextDirection.ltr,
-                    autocorrect: false,
-                    decoration: InputDecoration(
-                      labelText: 'النموذج',
-                      prefixIcon: const Icon(Icons.smart_button_rounded),
-                      errorText: _modelErr,
-                      suffixIcon: _loading
-                          ? const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            )
-                          : IconButton(
-                              tooltip: 'جلب قائمة النماذج',
-                              icon: const Icon(Icons.list_rounded),
-                              onPressed: _pickModel,
-                            ),
-                    ),
-                    onChanged: (_) => _saveCurrentProvider(),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // نموذج تفريغ الصوت
-                  TextField(
-                    controller: _stt,
-                    textDirection: TextDirection.ltr,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      labelText: 'نموذج تفريغ الصوت (اختياري)',
-                      helperText:
-                          'مثل whisper-1 أو whisper-large-v3. إن تُرك فارغًا يُرسل الصوت كما هو (mp3 / wav).',
-                      helperMaxLines: 3,
-                      prefixIcon: Icon(Icons.mic_none_rounded),
-                    ),
-                    onChanged: (_) => _saveCurrentProvider(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // ─── قسم إعدادات المحادثة ───
-          _SectionHeader(
-            icon: Icons.chat_bubble_outline_rounded,
-            title: 'إعدادات المحادثة',
-            color: cs.tertiary,
-          ),
-          const SizedBox(height: 12),
-
-          Card(
-            color: cs.surfaceContainerLow,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _sys,
-                    minLines: 2,
-                    maxLines: 5,
-                    decoration: const InputDecoration(
-                      labelText: 'تعليمات النظام (اختياري)',
-                      prefixIcon: Icon(Icons.psychology_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Icon(Icons.thermostat_rounded, size: 20, color: cs.tertiary),
-                      const SizedBox(width: 8),
-                      Text('درجة الإبداع',
-                          style: tt.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: cs.tertiaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          _temp.toStringAsFixed(1),
-                          style: tt.labelLarge?.copyWith(
-                            color: cs.onTertiaryContainer,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: _temp,
-                    min: 0,
-                    max: 2,
-                    divisions: 20,
-                    label: _temp.toStringAsFixed(1),
-                    onChanged: (v) => setState(() => _temp = v),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // ─── قسم حول التطبيق ───
-          _SectionHeader(
-            icon: Icons.info_outline_rounded,
-            title: 'حول التطبيق',
-            color: cs.secondary,
-          ),
-          const SizedBox(height: 12),
-
-          Card(
-            color: cs.surfaceContainerLow,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: cs.primaryContainer,
-                    child: Icon(Icons.smart_toy_rounded, color: cs.onPrimaryContainer),
-                  ),
-                  title: const Text('Egyptian AI'),
-                  subtitle: Text('الإصدار: $_ver', textDirection: TextDirection.ltr),
+          _accountCard(),
+          const SizedBox(height: 20),
+          Text('المزوّد', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in presets.entries)
+                ChoiceChip(
+                  label: Text(e.key),
+                  selected: _url.text.trim() == e.value,
+                  onSelected: (_) => setState(() => _url.text = e.value),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.system_update_alt_rounded, color: cs.secondary),
-                  title: const Text('التحديثات'),
-                  subtitle: const Text('تحقق من وجود إصدار جديد'),
-                  trailing: _checking
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : OutlinedButton(
-                          onPressed: _checkUpdate,
-                          child: const Text('تحقق'),
-                        ),
-                ),
-              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(
+              labelText: 'عنوان الخادم (Base URL)',
+              border: const OutlineInputBorder(),
+              errorText: _urlErr,
             ),
           ),
-
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final Color color;
-  const _SectionHeader({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: color.withOpacity(.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 20, color: color),
-        ),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            if (subtitle != null)
-              Text(subtitle!, style: tt.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ModelsSheet extends StatefulWidget {
-  final List<String> models;
-  const _ModelsSheet({required this.models});
-
-  @override
-  State<_ModelsSheet> createState() => _ModelsSheetState();
-}
-
-class _ModelsSheetState extends State<_ModelsSheet> {
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final filtered = _q.isEmpty
-        ? widget.models
-        : widget.models
-            .where((m) => m.toLowerCase().contains(_q.toLowerCase()))
-            .toList();
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'بحث في النماذج...',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
-              onChanged: (v) => setState(() => _q = v),
-            ),
-            const SizedBox(height: 8),
-            Flexible(
-              child: filtered.isEmpty
+          const SizedBox(height: 16),
+          _keysSection(),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _model,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'النموذج',
+              border: const OutlineInputBorder(),
+              errorText: _modelErr,
+              suffixIcon: _loading
                   ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('لا توجد نتائج'),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: filtered.length,
-                      itemBuilder: (_, i) => ListTile(
-                        dense: true,
-                        title: Text(filtered[i],
-                            textDirection: TextDirection.ltr),
-                        onTap: () => Navigator.pop(context, filtered[i]),
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
+                    )
+                  : IconButton(
+                      tooltip: 'جلب قائمة النماذج',
+                      icon: const Icon(Icons.list_rounded),
+                      onPressed: _pickModel,
                     ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _stt,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'نموذج تفريغ الصوت (اختياري)',
+              helperText:
+                  'مثل whisper-1 (OpenAI) أو whisper-large-v3 (Groq). إن تُرك فارغًا يُرسل الصوت كما هو (mp3 / wav) للنماذج التي تدعمه.',
+              helperMaxLines: 3,
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _sys,
+            minLines: 2,
+            maxLines: 5,
+            decoration: const InputDecoration(
+              labelText: 'تعليمات النظام (اختياري)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('درجة الإبداع: ${_temp.toStringAsFixed(1)}',
+              style: Theme.of(context).textTheme.labelLarge),
+          Slider(
+            value: _temp,
+            min: 0,
+            max: 2,
+            divisions: 20,
+            label: _temp.toStringAsFixed(1),
+            onChanged: (v) => setState(() => _temp = v),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(onPressed: _save, child: const Text('حفظ')),
+          const SizedBox(height: 24),
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('التحديثات'),
+            subtitle: Text('الإصدار الحالي: $_ver', textDirection: TextDirection.ltr),
+            trailing: _checking
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : OutlinedButton(onPressed: _checkUpdate, child: const Text('تحقق')),
+          ),
+          const WaSection(),
+        ],
       ),
     );
   }

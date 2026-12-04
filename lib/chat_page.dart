@@ -86,7 +86,7 @@ class _ChatPageState extends State<ChatPage> {
     });
     _scrollDown();
     final history = chat.msgs.sublist(0, chat.msgs.length - 1);
-    _sub = chatStream(st.cfg, history).listen(
+    _sub = chatStream(st.cfg, history, onNotice: _snack).listen(
       (d) {
         reply.content += d;
         if (mounted) setState(() {});
@@ -146,7 +146,9 @@ class _ChatPageState extends State<ChatPage> {
       } else {
         final r = await FilePicker.platform.pickFiles(
           type: kind == 'audio' ? FileType.audio : FileType.custom,
-          allowedExtensions: kind == 'audio' ? null : textExts,
+          allowedExtensions: kind == 'audio'
+              ? null
+              : (kind == 'doc' ? ['pdf', 'zip', 'rar'] : textExts),
         );
         if (r == null || r.files.isEmpty || r.files.first.path == null) return;
         path = r.files.first.path;
@@ -154,13 +156,22 @@ class _ChatPageState extends State<ChatPage> {
       }
       final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
       if (kind == 'audio' &&
-          st.cfg.provider.sttModel.trim().isEmpty &&
+          st.cfg.sttModel.trim().isEmpty &&
           ext != 'mp3' &&
           ext != 'wav') {
         _snack('هذه الصيغة تحتاج "نموذج تفريغ الصوت" في الإعدادات (مثل whisper-1)، أو اختر ملف mp3 / wav.');
         return;
       }
-      final k = kind == 'audio' ? 'audio' : (kind == 'text' ? 'text' : 'image');
+      if (kind == 'doc' && ext == 'rar') {
+        _snack('ملفات RAR لا يمكن قراءتها داخل التطبيق. حوّلها إلى ZIP ثم أرفقها.');
+        return;
+      }
+      final k = switch (kind) {
+        'audio' => 'audio',
+        'text' => 'text',
+        'doc' => ext == 'pdf' ? 'pdf' : 'zip',
+        _ => 'image',
+      };
       final att = await saveAtt(k, path!, name);
       if (mounted) setState(() => _pending.add(att));
     } on ApiError catch (e) {
@@ -181,6 +192,7 @@ class _ChatPageState extends State<ChatPage> {
               ['camera', 'التقاط صورة', Icons.photo_camera_outlined],
               ['gallery', 'صورة من المعرض', Icons.image_outlined],
               ['text', 'ملف نصي أو برمجي', Icons.description_outlined],
+              ['doc', 'PDF أو ZIP أو RAR', Icons.folder_zip_outlined],
               ['audio', 'ملف صوتي', Icons.audiotrack_outlined],
             ])
               ListTile(
@@ -240,7 +252,13 @@ class _ChatPageState extends State<ChatPage> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(a.kind == 'audio' ? Icons.audiotrack_rounded : Icons.description_outlined,
+          Icon(
+              switch (a.kind) {
+                'audio' => Icons.audiotrack_rounded,
+                'pdf' => Icons.picture_as_pdf_outlined,
+                'zip' => Icons.folder_zip_outlined,
+                _ => Icons.description_outlined,
+              },
               size: 18),
           const SizedBox(width: 6),
           ConstrainedBox(
@@ -311,8 +329,8 @@ class _ChatPageState extends State<ChatPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium),
-                if (st.cfg.provider.model.isNotEmpty)
-                  Text(st.cfg.provider.model,
+                if (st.cfg.model.isNotEmpty)
+                  Text(st.cfg.model,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textDirection: TextDirection.ltr,
@@ -599,6 +617,21 @@ class _ChatPageState extends State<ChatPage> {
                 },
               ),
             ),
+            if (st.acc != null)
+              ListTile(
+                dense: true,
+                leading: CircleAvatar(
+                  radius: 16,
+                  backgroundImage:
+                      st.acc!.photo != null ? NetworkImage(st.acc!.photo!) : null,
+                  child: st.acc!.photo == null ? const Icon(Icons.person, size: 18) : null,
+                ),
+                title: Text(st.acc!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(st.acc!.email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: TextDirection.ltr),
+              ),
             const Divider(height: 1),
             Expanded(
               child: ListView.builder(

@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:archive/archive.dart' as ar;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 const textExts = [
   'txt', 'md', 'json', 'csv', 'xml', 'html', 'css', 'js', 'ts', 'py', 'dart',
@@ -13,7 +17,7 @@ const textExts = [
 ];
 
 class Att {
-  String kind; // image | audio | text
+  String kind; // image | audio | text | pdf | zip
   String name;
   String path;
   String? text; // audio transcript cache
@@ -65,104 +69,60 @@ class Chat {
       );
 }
 
-/// مزوّد واحد: اسم + عنوان + مفتاح + نموذج
-class Provider {
-  String name;
-  String baseUrl;
-  String apiKey;
-  String model;
-  String sttModel;
-  Provider({
-    this.name = '',
-    this.baseUrl = '',
-    this.apiKey = '',
-    this.model = '',
-    this.sttModel = '',
-  });
-  bool get ready => baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'baseUrl': baseUrl,
-        'apiKey': apiKey,
-        'model': model,
-        'sttModel': sttModel,
-      };
-  factory Provider.fromJson(Map<String, dynamic> j) => Provider(
-        name: (j['name'] as String?) ?? '',
-        baseUrl: (j['baseUrl'] as String?) ?? '',
-        apiKey: (j['apiKey'] as String?) ?? '',
-        model: (j['model'] as String?) ?? '',
-        sttModel: (j['sttModel'] as String?) ?? '',
-      );
-  Provider copy() => Provider(
-        name: name,
-        baseUrl: baseUrl,
-        apiKey: apiKey,
-        model: model,
-        sttModel: sttModel,
-      );
-}
-
 class Cfg {
-  String system;
+  String baseUrl, model, system, sttModel;
   double temp;
-  List<Provider> providers;
-  int activeProvider;
+  List<String> keys;
+  int keyIdx;
   Cfg({
+    this.baseUrl = 'https://openrouter.ai/api/v1',
+    this.model = '',
     this.system = '',
+    this.sttModel = '',
     this.temp = 0.7,
-    List<Provider>? providers,
-    this.activeProvider = 0,
-  }) : providers = providers ??
-            [
-              Provider(
-                name: 'OpenRouter',
-                baseUrl: 'https://openrouter.ai/api/v1',
-              ),
-            ];
+    List<String>? keys,
+    this.keyIdx = 0,
+  }) : keys = keys ?? [];
 
-  Provider get provider {
-    if (providers.isEmpty) {
-      providers.add(Provider(name: 'مزوّد جديد'));
-    }
-    if (activeProvider < 0 || activeProvider >= providers.length) {
-      activeProvider = 0;
-    }
-    return providers[activeProvider];
+  /// المفتاح النشط حاليًا (فارغ إن لم يُضف أي مفتاح).
+  String get apiKey {
+    if (keys.isEmpty) return '';
+    return keys[keyIdx.clamp(0, keys.length - 1)].trim();
   }
 
-  bool get ready => provider.ready;
+  /// الانتقال للمفتاح التالي. يرجع false إن لم يوجد أكثر من مفتاح.
+  bool rotate() {
+    if (keys.length < 2) return false;
+    keyIdx = (keyIdx + 1) % keys.length;
+    return true;
+  }
 
+  bool get ready => baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
   Map<String, dynamic> toJson() => {
+        'baseUrl': baseUrl,
+        'keys': keys,
+        'keyIdx': keyIdx,
+        'model': model,
         'system': system,
+        'sttModel': sttModel,
         'temp': temp,
-        'providers': providers.map((e) => e.toJson()).toList(),
-        'activeProvider': activeProvider,
       };
-
   factory Cfg.fromJson(Map<String, dynamic> j) {
-    final list = ((j['providers'] as List?) ?? [])
-        .map((e) => Provider.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
-    // ترحيل الإعدادات القديمة (baseUrl/apiKey/model/sttModel كحقول مباشرة)
-    if (list.isEmpty) {
-      final oldUrl = (j['baseUrl'] as String?) ?? '';
-      final oldKey = (j['apiKey'] as String?) ?? '';
-      final oldModel = (j['model'] as String?) ?? '';
-      final oldStt = (j['sttModel'] as String?) ?? '';
-      list.add(Provider(
-        name: oldUrl.isNotEmpty ? 'مزوّد مخصص' : 'OpenRouter',
-        baseUrl: oldUrl.isNotEmpty ? oldUrl : 'https://openrouter.ai/api/v1',
-        apiKey: oldKey,
-        model: oldModel,
-        sttModel: oldStt,
-      ));
-    }
+    final ks = <String>[
+      for (final k in (j['keys'] as List?) ?? const [])
+        if ('$k'.trim().isNotEmpty) '$k'.trim(),
+    ];
+    // ترحيل المفتاح الواحد القديم
+    final old = ((j['apiKey'] as String?) ?? '').trim();
+    if (ks.isEmpty && old.isNotEmpty) ks.add(old);
     return Cfg(
+      baseUrl: (j['baseUrl'] as String?) ?? '',
+      model: (j['model'] as String?) ?? '',
       system: (j['system'] as String?) ?? '',
+      sttModel: (j['sttModel'] as String?) ?? '',
       temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
-      providers: list,
-      activeProvider: (j['activeProvider'] as num?)?.toInt() ?? 0,
+      keys: ks,
+      keyIdx: (j['keyIdx'] as int?) ?? 0,
     );
   }
 }
@@ -172,8 +132,6 @@ const presets = <String, String>{
   'OpenAI': 'https://api.openai.com/v1',
   'Groq': 'https://api.groq.com/openai/v1',
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
-  'DeepSeek': 'https://api.deepseek.com/v1',
-  'Mistral': 'https://api.mistral.ai/v1',
   'Ollama': 'http://localhost:11434/v1',
 };
 
@@ -213,20 +171,40 @@ Future<Att> saveAtt(String kind, String srcPath, String name) async {
   return Att(kind, name, dst.path);
 }
 
+class Account {
+  final String id, email, name;
+  final String? photo;
+  Account(this.id, this.email, this.name, this.photo);
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'email': email, 'name': name, 'photo': photo};
+  factory Account.fromJson(Map<String, dynamic> j) => Account(
+        '${j['id']}',
+        '${j['email']}',
+        '${j['name'] ?? ''}',
+        j['photo'] as String?,
+      );
+}
+
 class AppState extends ChangeNotifier {
   Cfg cfg = Cfg();
   List<Chat> chats = [];
   int cur = 0;
+  Account? acc;
+  bool skipped = false;
   Chat get current => chats[cur];
 
   Chat _new() => Chat(DateTime.now().microsecondsSinceEpoch.toString());
 
-  Future<void> load() async {
-    final p = await SharedPreferences.getInstance();
+  // بيانات كل حساب (محادثات وإعدادات ومفاتيح) تُحفظ بمعزل عن غيره.
+  String get _pfx => acc == null ? '' : '${acc!.id}:';
+
+  void _read(SharedPreferences p) {
+    cfg = Cfg();
+    chats = [];
     try {
-      final s = p.getString('cfg');
+      final s = p.getString('${_pfx}cfg');
       if (s != null) cfg = Cfg.fromJson(jsonDecode(s) as Map<String, dynamic>);
-      final c = p.getString('chats');
+      final c = p.getString('${_pfx}chats');
       if (c != null) {
         chats = (jsonDecode(c) as List)
             .map((e) => Chat.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -236,17 +214,61 @@ class AppState extends ChangeNotifier {
       chats = [];
     }
     if (chats.isEmpty) chats.add(_new());
-    cur = (p.getInt('cur') ?? 0).clamp(0, chats.length - 1);
+    cur = (p.getInt('${_pfx}cur') ?? 0).clamp(0, chats.length - 1);
+  }
+
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      final a = p.getString('acc');
+      if (a != null) acc = Account.fromJson(jsonDecode(a) as Map<String, dynamic>);
+    } catch (_) {
+      acc = null;
+    }
+    skipped = p.getBool('skip') ?? false;
+    _read(p);
+  }
+
+  Future<void> skipLogin() async {
+    skipped = true;
+    notifyListeners();
+    try {
+      (await SharedPreferences.getInstance()).setBool('skip', true);
+    } catch (_) {}
+  }
+
+  Future<void> _persist(SharedPreferences p) async {
+    await p.setString('${_pfx}cfg', jsonEncode(cfg.toJson()));
+    await p.setString('${_pfx}chats', jsonEncode(chats.map((e) => e.toJson()).toList()));
+    await p.setInt('${_pfx}cur', cur);
   }
 
   Future<void> save() async {
     notifyListeners();
     try {
-      final p = await SharedPreferences.getInstance();
-      await p.setString('cfg', jsonEncode(cfg.toJson()));
-      await p.setString('chats', jsonEncode(chats.map((e) => e.toJson()).toList()));
-      await p.setInt('cur', cur);
+      await _persist(await SharedPreferences.getInstance());
     } catch (_) {}
+  }
+
+  /// تسجيل الدخول (a != null) أو الخروج (a == null).
+  Future<void> setAccount(Account? a) async {
+    final p = await SharedPreferences.getInstance();
+    await _persist(p); // احفظ بيانات الوضع الحالي أولًا
+    acc = a;
+    if (a == null) {
+      await p.remove('acc');
+      await p.setBool('skip', false);
+      skipped = false;
+      _read(p);
+    } else {
+      await p.setString('acc', jsonEncode(a.toJson()));
+      if (p.getString('${_pfx}cfg') == null) {
+        await _persist(p); // أول دخول: يتبنّى الحساب البيانات الحالية
+      } else {
+        _read(p);
+      }
+    }
+    notifyListeners();
   }
 
   void newChat() {
@@ -282,12 +304,13 @@ class AppState extends ChangeNotifier {
 
 class ApiError implements Exception {
   final String msg;
-  ApiError(this.msg);
+  final int? code;
+  ApiError(this.msg, {this.code});
   @override
   String toString() => msg;
 }
 
-String _base(Provider c) {
+String _base(Cfg c) {
   var b = c.baseUrl.trim();
   while (b.endsWith('/')) {
     b = b.substring(0, b.length - 1);
@@ -295,7 +318,7 @@ String _base(Provider c) {
   return b;
 }
 
-Map<String, String> _headers(Provider c) => {
+Map<String, String> _headers(Cfg c) => {
       'Content-Type': 'application/json',
       if (c.apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${c.apiKey.trim()}',
     };
@@ -323,6 +346,7 @@ String _httpErr(int code, String body) {
   } catch (_) {}
   final base = switch (code) {
     401 || 403 => 'مفتاح API غير صحيح أو لا يملك صلاحية.',
+    402 => 'انتهى الرصيد.',
     404 => 'العنوان أو اسم النموذج غير صحيح.',
     429 => 'تم تجاوز حد الطلبات أو انتهى الرصيد.',
     _ => 'خطأ من الخادم ($code).',
@@ -330,7 +354,7 @@ String _httpErr(int code, String body) {
   return detail.isEmpty ? base : '$base\n$detail';
 }
 
-Future<String> _transcribe(Provider c, Att a) async {
+Future<String> _transcribe(Cfg c, Att a) async {
   final req = http.MultipartRequest('POST', Uri.parse('${_base(c)}/audio/transcriptions'))
     ..fields['model'] = c.sttModel.trim();
   if (c.apiKey.trim().isNotEmpty) {
@@ -339,15 +363,52 @@ Future<String> _transcribe(Provider c, Att a) async {
   req.files.add(await http.MultipartFile.fromPath('file', a.path, filename: a.name));
   final res = await req.send().timeout(const Duration(seconds: 120));
   final body = await res.stream.bytesToString();
-  if (res.statusCode != 200) throw ApiError(_httpErr(res.statusCode, body));
+  if (res.statusCode != 200) throw ApiError(_httpErr(res.statusCode, body), code: res.statusCode);
   final j = jsonDecode(body);
   final t = j is Map ? '${j['text'] ?? ''}'.trim() : '';
   if (t.isEmpty) throw ApiError('لم يُستخرج أي نص من الملف الصوتي.');
   return t;
 }
 
+const _maxPdfChars = 60000;
+const _maxZipChars = 100000;
+
+String _pdfText(Uint8List bytes) {
+  final doc = sf.PdfDocument(inputBytes: bytes);
+  try {
+    final t = sf.PdfTextExtractor(doc).extractText().trim();
+    return t.length > _maxPdfChars
+        ? '${t.substring(0, _maxPdfChars)}\n[... تم اقتطاع باقي المحتوى]'
+        : t;
+  } finally {
+    doc.dispose();
+  }
+}
+
+String _zipText(Uint8List bytes) {
+  final archive = ar.ZipDecoder().decodeBytes(bytes);
+  final files = archive.files.where((f) => f.isFile).toList();
+  final sb = StringBuffer('محتويات الأرشيف (${files.length} ملف):\n');
+  for (final f in files.take(100)) {
+    sb.writeln('- ${f.name}');
+  }
+  if (files.length > 100) sb.writeln('- ...');
+  var used = 0;
+  var n = 0;
+  for (final f in files) {
+    final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : '';
+    if (!textExts.contains(ext) || f.size > 100 * 1024) continue;
+    if (used >= _maxZipChars || n >= 40) break;
+    final t = utf8.decode(f.content as List<int>, allowMalformed: true);
+    sb.writeln('\n--- ${f.name} ---\n$t');
+    used += t.length;
+    n++;
+  }
+  final out = sb.toString();
+  return out.length > _maxZipChars + 5000 ? out.substring(0, _maxZipChars + 5000) : out;
+}
+
 Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
-  final p = c.provider;
   final out = <Map<String, dynamic>>[
     if (c.system.trim().isNotEmpty) {'role': 'system', 'content': c.system.trim()},
   ];
@@ -376,8 +437,8 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
           'image_url': {'url': 'data:$mime;base64,${base64Encode(await f.readAsBytes())}'},
         });
       } else if (a.kind == 'audio') {
-        if (p.sttModel.trim().isNotEmpty) {
-          a.text ??= await _transcribe(p, a);
+        if (c.sttModel.trim().isNotEmpty) {
+          a.text ??= await _transcribe(c, a);
           text += '\n\n[تفريغ صوتي: ${a.name}]\n${a.text}';
         } else if (a.ext == 'mp3' || a.ext == 'wav') {
           parts.add({
@@ -387,6 +448,19 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
         } else {
           throw ApiError('صيغة الصوت غير مدعومة. استخدم mp3 أو wav، أو حدّد نموذج تفريغ في الإعدادات.');
         }
+      } else if (a.kind == 'pdf' || a.kind == 'zip') {
+        try {
+          a.text ??= await compute(
+              a.kind == 'pdf' ? _pdfText : _zipText, await f.readAsBytes());
+        } catch (_) {
+          throw ApiError('تعذّر قراءة الملف "${a.name}" (قد يكون تالفًا أو مشفّرًا).');
+        }
+        final t = a.text!;
+        final label = a.kind == 'pdf' ? 'ملف PDF' : 'ملف ZIP';
+        text += '\n\n[$label: ${a.name}]\n' +
+            (t.isEmpty
+                ? '[لم يُستخرج نص من الملف، قد يكون صورًا ممسوحة ضوئيًا]'
+                : '```\n$t\n```');
       } else {
         final s = utf8.decode(await f.readAsBytes(), allowMalformed: true);
         text += '\n\n[ملف: ${a.name}]\n```\n$s\n```';
@@ -408,42 +482,72 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
   return out;
 }
 
-Stream<String> chatStream(Cfg c, List<Msg> history) async* {
+// أخطاء تعني أن المفتاح الحالي منتهٍ أو مرفوض، فيُجرَّب المفتاح التالي.
+bool _rotatable(int? code) =>
+    code == 429 || code == 402 || code == 401 || code == 403;
+
+Stream<String> chatStream(
+  Cfg c,
+  List<Msg> history, {
+  void Function(String)? onNotice,
+}) async* {
   final client = http.Client();
-  final p = c.provider;
   try {
     final msgs = await _build(c, history);
-    final req = http.Request('POST', Uri.parse('${_base(p)}/chat/completions'))
-      ..headers.addAll(_headers(p))
-      ..body = jsonEncode({
-        'model': p.model.trim(),
-        'messages': msgs,
-        'temperature': c.temp,
-        'stream': true,
-      });
-    final res = await client.send(req).timeout(const Duration(seconds: 90));
-    if (res.statusCode != 200) {
-      throw ApiError(_httpErr(res.statusCode, await res.stream.bytesToString()));
-    }
-    final lines = res.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .timeout(const Duration(seconds: 90));
-    await for (final line in lines) {
-      if (!line.startsWith('data:')) continue;
-      final d = line.substring(5).trim();
-      if (d.isEmpty) continue;
-      if (d == '[DONE]') return;
+    final tried = <int>{};
+    while (true) {
+      tried.add(c.keyIdx);
+      var started = false;
       try {
-        final j = jsonDecode(d);
-        final ch = j is Map ? j['choices'] : null;
-        if (ch is List && ch.isNotEmpty) {
-          final delta = ch[0]['delta'];
-          final t = delta is Map ? delta['content'] : null;
-          if (t is String && t.isNotEmpty) yield t;
+        final req = http.Request('POST', Uri.parse('${_base(c)}/chat/completions'))
+          ..headers.addAll(_headers(c))
+          ..body = jsonEncode({
+            'model': c.model.trim(),
+            'messages': msgs,
+            'temperature': c.temp,
+            'stream': true,
+          });
+        final res = await client.send(req).timeout(const Duration(seconds: 90));
+        if (res.statusCode != 200) {
+          throw ApiError(
+            _httpErr(res.statusCode, await res.stream.bytesToString()),
+            code: res.statusCode,
+          );
         }
-      } on FormatException {
-        continue;
+        final lines = res.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .timeout(const Duration(seconds: 90));
+        await for (final line in lines) {
+          if (!line.startsWith('data:')) continue;
+          final d = line.substring(5).trim();
+          if (d.isEmpty) continue;
+          if (d == '[DONE]') return;
+          try {
+            final j = jsonDecode(d);
+            final ch = j is Map ? j['choices'] : null;
+            if (ch is List && ch.isNotEmpty) {
+              final delta = ch[0]['delta'];
+              final t = delta is Map ? delta['content'] : null;
+              if (t is String && t.isNotEmpty) {
+                started = true;
+                yield t;
+              }
+            }
+          } on FormatException {
+            continue;
+          }
+        }
+        return;
+      } on ApiError catch (e) {
+        if (started || !_rotatable(e.code) || c.keys.length < 2) rethrow;
+        c.rotate();
+        if (tried.contains(c.keyIdx)) {
+          throw ApiError('جُرّبت كل المفاتيح (${c.keys.length}) ولم ينجح أي منها.\n${e.msg}',
+              code: e.code);
+        }
+        onNotice?.call(
+            'تعذّر المفتاح السابق، تم التبديل إلى المفتاح ${c.keyIdx + 1} من ${c.keys.length}.');
       }
     }
   } catch (e) {
@@ -453,12 +557,12 @@ Stream<String> chatStream(Cfg c, List<Msg> history) async* {
   }
 }
 
-Future<List<String>> fetchModels(Provider p) async {
+Future<List<String>> fetchModels(Cfg c) async {
   try {
     final r = await http
-        .get(Uri.parse('${_base(p)}/models'), headers: _headers(p))
+        .get(Uri.parse('${_base(c)}/models'), headers: _headers(c))
         .timeout(const Duration(seconds: 20));
-    if (r.statusCode != 200) throw ApiError(_httpErr(r.statusCode, r.body));
+    if (r.statusCode != 200) throw ApiError(_httpErr(r.statusCode, r.body), code: r.statusCode);
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     final list = j is Map ? j['data'] : j;
     if (list is! List) throw ApiError('تعذّر قراءة قائمة النماذج.');
