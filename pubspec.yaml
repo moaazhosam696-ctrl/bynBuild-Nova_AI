@@ -24,6 +24,7 @@ dependencies:
   archive: ^3.6.1
   syncfusion_flutter_pdf: '>=27.1.48 <29.0.0'
   audioplayers: ^6.1.0
+  google_fonts: ^6.2.1
 
 flutter:
   uses-material-design: true
