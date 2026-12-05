@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'chat_page.dart';
 import 'data.dart';
 import 'intro_page.dart';
@@ -13,113 +12,18 @@ Future<void> main() async {
   runApp(App(st));
 }
 
-// التصميم: model1 (رق دافئ + أخضر غابي + تراكوتا)
-const _lightScheme = ColorScheme(
-  brightness: Brightness.light,
-  primary: Color(0xFF00433E),
-  onPrimary: Color(0xFFFFFFFF),
-  primaryContainer: Color(0xFF0D5C56),
-  onPrimaryContainer: Color(0xFFFFFFFF),
-  secondary: Color(0xFFA23E18),
-  onSecondary: Color(0xFFFFFFFF),
-  secondaryContainer: Color(0xFFFFDBCF),
-  onSecondaryContainer: Color(0xFF5C1900),
-  tertiary: Color(0xFF5E2E18),
-  onTertiary: Color(0xFFFFFFFF),
-  error: Color(0xFFBA1A1A),
-  onError: Color(0xFFFFFFFF),
-  errorContainer: Color(0xFFFFDAD6),
-  onErrorContainer: Color(0xFF93000A),
-  surface: Color(0xFFFBF9F6),
-  onSurface: Color(0xFF1B1C1A),
-  surfaceDim: Color(0xFFDBDAD7),
-  surfaceBright: Color(0xFFFFFFFF),
-  surfaceContainerLowest: Color(0xFFFFFFFF),
-  surfaceContainerLow: Color(0xFFF5F3F0),
-  surfaceContainer: Color(0xFFEFEEEB),
-  surfaceContainerHigh: Color(0xFFEAE8E5),
-  surfaceContainerHighest: Color(0xFFE4E2DF),
-  onSurfaceVariant: Color(0xFF3F4947),
-  outline: Color(0xFF6F7977),
-  outlineVariant: Color(0xFFBEC9C6),
-  inverseSurface: Color(0xFF30312F),
-  onInverseSurface: Color(0xFFF2F0ED),
-  inversePrimary: Color(0xFF8FD3CB),
-  surfaceTint: Colors.transparent,
-);
-
-const _darkScheme = ColorScheme(
-  brightness: Brightness.dark,
-  primary: Color(0xFF8FD3CB),
-  onPrimary: Color(0xFF003733),
-  primaryContainer: Color(0xFF0D5C56),
-  onPrimaryContainer: Color(0xFF8ED2CA),
-  secondary: Color(0xFFFFB59C),
-  onSecondary: Color(0xFF5C1900),
-  secondaryContainer: Color(0xFF852A03),
-  onSecondaryContainer: Color(0xFFFFA080),
-  tertiary: Color(0xFFFFB597),
-  onTertiary: Color(0xFF51230E),
-  error: Color(0xFFFFB4AB),
-  onError: Color(0xFF690005),
-  errorContainer: Color(0xFF93000A),
-  onErrorContainer: Color(0xFFFFDAD6),
-  surface: Color(0xFF131412),
-  onSurface: Color(0xFFE4E2DF),
-  surfaceDim: Color(0xFF131412),
-  surfaceBright: Color(0xFF393938),
-  surfaceContainerLowest: Color(0xFF0E0E0D),
-  surfaceContainerLow: Color(0xFF1B1C1A),
-  surfaceContainer: Color(0xFF1F201E),
-  surfaceContainerHigh: Color(0xFF2A2A28),
-  surfaceContainerHighest: Color(0xFF343533),
-  onSurfaceVariant: Color(0xFFBEC9C6),
-  outline: Color(0xFF899391),
-  outlineVariant: Color(0xFF3F4947),
-  inverseSurface: Color(0xFFE4E2DF),
-  onInverseSurface: Color(0xFF30312F),
-  inversePrimary: Color(0xFF216962),
-  surfaceTint: Colors.transparent,
-);
-
-/// Cairo للنصوص، وReadex Pro للعناوين (تُحمَّل من الإنترنت وتعود للخط الافتراضي عند عدم التوفر).
-TextTheme _textTheme(ColorScheme cs) {
-  final base = ThemeData(useMaterial3: true, colorScheme: cs).textTheme;
-  try {
-    final body = GoogleFonts.cairoTextTheme(base);
-    final head = GoogleFonts.readexProTextTheme(base);
-    return body.copyWith(
-      displayLarge: head.displayLarge,
-      displayMedium: head.displayMedium,
-      displaySmall: head.displaySmall,
-      headlineLarge: head.headlineLarge,
-      headlineMedium: head.headlineMedium,
-      headlineSmall: head.headlineSmall,
-      titleLarge: head.titleLarge,
-    );
-  } catch (_) {
-    return base;
-  }
-}
-
 ThemeData _theme(Brightness b) {
-  final cs = b == Brightness.dark ? _darkScheme : _lightScheme;
+  final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF3D5AFE), brightness: b);
   final r16 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
-  OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: c, width: w),
-      );
   return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
-    textTheme: _textTheme(cs),
     scaffoldBackgroundColor: cs.surface,
     appBarTheme: AppBarTheme(
       scrolledUnderElevation: 0,
       centerTitle: false,
       backgroundColor: cs.surface,
       surfaceTintColor: Colors.transparent,
-      shape: Border(bottom: BorderSide(color: cs.outlineVariant.withAlpha(120))),
     ),
     drawerTheme: DrawerThemeData(
       shape: const RoundedRectangleBorder(),
@@ -130,34 +34,29 @@ ThemeData _theme(Brightness b) {
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
-    bottomSheetTheme: BottomSheetThemeData(
+    bottomSheetTheme: const BottomSheetThemeData(
       showDragHandle: true,
-      backgroundColor: cs.surface,
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
     ),
     chipTheme: ChipThemeData(
-      shape: const StadiumBorder(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       side: BorderSide(color: cs.outlineVariant),
     ),
     listTileTheme: ListTileThemeData(shape: r16),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        side: BorderSide(color: cs.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      border: ob(cs.outlineVariant),
-      enabledBorder: ob(cs.outlineVariant),
-      focusedBorder: ob(cs.primary, 1.5),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
     ),
   );
 }
