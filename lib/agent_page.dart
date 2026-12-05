@@ -140,6 +140,7 @@ Future<String> chatOnce(Cfg c, List<Msg> history, {required String system}) asyn
     model: c.model,
     system: system,
     sttModel: c.sttModel,
+    local: c.local,
     temp: 0.2,
     keys: c.keys,
     keyIdx: c.keyIdx,

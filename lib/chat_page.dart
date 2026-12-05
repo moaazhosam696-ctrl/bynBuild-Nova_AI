@@ -366,8 +366,8 @@ class _ChatPageState extends State<ChatPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium),
-                if (st.cfg.model.isNotEmpty)
-                  Text(st.cfg.model,
+                if (st.cfg.ready)
+                  Text(st.cfg.isLocal ? st.cfg.local : st.cfg.model,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textDirection: TextDirection.ltr,

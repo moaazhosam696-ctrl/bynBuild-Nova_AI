@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'auth.dart';
 import 'data.dart';
+import 'local.dart';
 import 'update.dart';
 import 'wa_section.dart';
 
@@ -16,6 +17,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late double _temp;
   List<String> _keys = [];
   int _active = 0;
+  String _local = '';
   bool _signing = false;
   bool _hide = true;
   bool _loading = false;
@@ -35,6 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _temp = c.temp;
     _keys = List<String>.from(c.keys);
     _active = c.keyIdx;
+    _local = c.local;
     currentVersion().then((v) {
       if (mounted) setState(() => _ver = v);
     });
@@ -61,6 +64,7 @@ class _SettingsPageState extends State<SettingsPage> {
       model: _model.text.trim(),
       system: _sys.text.trim(),
       sttModel: _stt.text.trim(),
+      local: _local,
       temp: _temp,
     );
   }
@@ -106,6 +110,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _temp = c.temp;
       _keys = List<String>.from(c.keys);
       _active = c.keyIdx;
+      _local = c.local;
       _key.clear();
     });
   }
@@ -227,15 +232,37 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _save() {
     final c = _cfg();
+    if (c.isLocal) {
+      widget.st.cfg = c;
+      widget.st.save();
+      Navigator.pop(context);
+      return;
+    }
     setState(() {
       _urlErr = _validUrl(c.baseUrl) ? null : 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https';
       _modelErr = c.model.isEmpty ? 'أدخل اسم النموذج' : null;
     });
     if (_urlErr != null || _modelErr != null) return;
+    LocalRt.stop();
     widget.st.cfg = c;
     widget.st.save();
     Navigator.pop(context);
   }
+
+  Future<void> _openLocal() async {
+    final r = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => LocalPage(_local)));
+    if (r != null && mounted) setState(() => _local = r);
+  }
+
+  Widget _localCard() => Card(
+        child: ListTile(
+          leading: const Icon(Icons.phone_android_rounded),
+          title: Text(_local, textDirection: TextDirection.ltr),
+          subtitle: const Text('نموذج محلي يعمل على جهازك بدون إنترنت'),
+          trailing: TextButton(onPressed: _openLocal, child: const Text('إدارة')),
+        ),
+      );
 
   Future<void> _pickModel() async {
     if (!_validUrl(_url.text.trim())) {
@@ -315,11 +342,21 @@ class _SettingsPageState extends State<SettingsPage> {
               for (final e in presets.entries)
                 ChoiceChip(
                   label: Text(e.key),
-                  selected: _url.text.trim() == e.value,
-                  onSelected: (_) => setState(() => _url.text = e.value),
+                  selected: _local.isEmpty && _url.text.trim() == e.value,
+                  onSelected: (_) => setState(() {
+                    _url.text = e.value;
+                    _local = '';
+                  }),
                 ),
+              ChoiceChip(
+                avatar: const Icon(Icons.phone_android_rounded, size: 18),
+                label: const Text('محلي'),
+                selected: _local.isNotEmpty,
+                onSelected: (_) => _openLocal(),
+              ),
             ],
           ),
+          if (_local.isEmpty) ...[
           const SizedBox(height: 16),
           TextField(
             controller: _url,
@@ -371,6 +408,10 @@ class _SettingsPageState extends State<SettingsPage> {
               border: OutlineInputBorder(),
             ),
           ),
+          ] else ...[
+            const SizedBox(height: 16),
+            _localCard(),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _sys,

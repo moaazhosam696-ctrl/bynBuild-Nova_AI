@@ -1,0 +1,463 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'data.dart';
+
+const localPort = 8187;
+const localBase = 'http://127.0.0.1:$localPort/v1';
+const _ch = MethodChannel('wa');
+
+class CatModel {
+  final String name, file, repo, size;
+  const CatModel(this.name, this.file, this.repo, this.size);
+  String get url => 'https://huggingface.co/$repo/resolve/main/$file';
+}
+
+const catalog = <CatModel>[
+  CatModel('Qwen2.5 0.5B (سريع جدًا)', 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+      'Qwen/Qwen2.5-0.5B-Instruct-GGUF', '≈ 0.4 GB'),
+  CatModel('Qwen2.5 1.5B (متوازن)', 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
+      'Qwen/Qwen2.5-1.5B-Instruct-GGUF', '≈ 1.1 GB'),
+  CatModel('Qwen2.5 3B (أذكى)', 'qwen2.5-3b-instruct-q4_k_m.gguf',
+      'Qwen/Qwen2.5-3B-Instruct-GGUF', '≈ 2.1 GB'),
+  CatModel('Llama 3.2 1B', 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+      'bartowski/Llama-3.2-1B-Instruct-GGUF', '≈ 0.8 GB'),
+  CatModel('Llama 3.2 3B', 'Llama-3.2-3B-Instruct-Q4_K_M.gguf',
+      'bartowski/Llama-3.2-3B-Instruct-GGUF', '≈ 2.0 GB'),
+];
+
+String fmtSize(int b) {
+  if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(2)} GB';
+  if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(0)} MB';
+  return '${(b / 1024).toStringAsFixed(0)} KB';
+}
+
+/// تشغيل نموذج GGUF على الجهاز عبر llama-server (يُبنى داخل الـ workflow).
+class LocalRt {
+  static Process? _p;
+  static String? _loaded;
+  static String _log = '';
+  static Future<void>? _starting;
+
+  static Future<Directory> dir() async {
+    final d = Directory('${(await getApplicationDocumentsDirectory()).path}/models');
+    if (!await d.exists()) await d.create(recursive: true);
+    return d;
+  }
+
+  static Future<List<File>> list() async {
+    final d = await dir();
+    final fs = <File>[
+      for (final e in d.listSync())
+        if (e is File && e.path.toLowerCase().endsWith('.gguf')) e,
+    ];
+    fs.sort((a, b) => a.path.compareTo(b.path));
+    return fs;
+  }
+
+  static String nameOf(File f) => f.path.split('/').last;
+
+  static bool isRunning(String file) => _p != null && _loaded == file;
+
+  static Future<String> _bin() async {
+    var d = '';
+    try {
+      d = await _ch.invokeMethod<String>('nativeDir') ?? '';
+    } catch (_) {}
+    final f = File('$d/libllama_server.so');
+    if (d.isEmpty || !await f.exists()) {
+      throw ApiError('محرّك النماذج المحلية غير متوفر على هذا الجهاز (يتطلب معالج ARM 64-bit).');
+    }
+    return f.path;
+  }
+
+  static Future<bool> _healthy() async {
+    try {
+      final r = await http
+          .get(Uri.parse('http://127.0.0.1:$localPort/health'))
+          .timeout(const Duration(seconds: 2));
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> ensure(String file) {
+    final s = _starting;
+    if (s != null) return s.then((_) => ensure(file));
+    final f = _start(file);
+    _starting = f;
+    return f.whenComplete(() => _starting = null);
+  }
+
+  static Future<void> _start(String file) async {
+    if (_p != null && _loaded == file && await _healthy()) return;
+    await stop();
+    final path = '${(await dir()).path}/$file';
+    if (!File(path).existsSync()) {
+      throw ApiError('ملف النموذج غير موجود. حمّله من الإعدادات > محلي.');
+    }
+    final bin = await _bin();
+    final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 6);
+    _log = '';
+    final p = await Process.start(bin, [
+      '-m', path,
+      '--host', '127.0.0.1',
+      '--port', '$localPort',
+      '-c', '4096',
+      '-t', '$threads',
+    ]);
+    _p = p;
+    _loaded = file;
+    var exited = false;
+    void sink(List<int> d) {
+      _log += const Utf8Decoder(allowMalformed: true).convert(d);
+      if (_log.length > 3000) _log = _log.substring(_log.length - 3000);
+    }
+
+    p.stdout.listen(sink, onError: (_) {});
+    p.stderr.listen(sink, onError: (_) {});
+    unawaited(p.exitCode.then((_) {
+      exited = true;
+      if (identical(_p, p)) {
+        _p = null;
+        _loaded = null;
+      }
+    }));
+    final end = DateTime.now().add(const Duration(minutes: 4));
+    while (DateTime.now().isBefore(end)) {
+      if (exited) {
+        final tail = _log.trim().split('\n').reversed.take(4).toList().reversed.join('\n');
+        throw ApiError('تعذّر تشغيل النموذج (قد تكون الذاكرة غير كافية أو الملف غير صالح).\n$tail');
+      }
+      if (await _healthy()) return;
+      await Future.delayed(const Duration(milliseconds: 600));
+    }
+    await stop();
+    throw ApiError('انتهت مهلة تحميل النموذج في الذاكرة.');
+  }
+
+  static Future<void> stop() async {
+    final p = _p;
+    _p = null;
+    _loaded = null;
+    if (p == null) return;
+    p.kill();
+    try {
+      await p.exitCode.timeout(const Duration(seconds: 3));
+    } catch (_) {
+      p.kill(ProcessSignal.sigkill);
+    }
+  }
+}
+
+/// مدير التنزيل (يدعم الاستئناف عبر ملف .part).
+class Downloader extends ChangeNotifier {
+  static final i = Downloader._();
+  Downloader._();
+  final Map<String, double> prog = {}; // 0..1 ، أو -1 إن كان الحجم مجهولًا
+  final Map<String, String> err = {};
+  final Map<String, http.Client> _cl = {};
+  final Set<String> _cancelled = {};
+
+  bool busy(String f) => _cl.containsKey(f);
+
+  void cancel(String f) {
+    _cancelled.add(f);
+    _cl[f]?.close();
+  }
+
+  Future<void> start(String url, String file) async {
+    if (busy(file)) return;
+    final c = http.Client();
+    _cl[file] = c;
+    err.remove(file);
+    prog[file] = 0;
+    notifyListeners();
+    final d = await LocalRt.dir();
+    final part = File('${d.path}/$file.part');
+    IOSink? out;
+    try {
+      var have = await part.exists() ? await part.length() : 0;
+      final req = http.Request('GET', Uri.parse(url));
+      if (have > 0) req.headers['Range'] = 'bytes=$have-';
+      final res = await c.send(req).timeout(const Duration(seconds: 30));
+      if (res.statusCode == 416) {
+        have = -1; // الملف مكتمل مسبقًا
+      } else if (res.statusCode == 401 || res.statusCode == 403) {
+        throw ApiError('هذا النموذج يتطلب تسجيل دخول. اختر نموذجًا آخر أو حمّله يدويًا ثم استورده.');
+      } else if (res.statusCode == 404) {
+        throw ApiError('الرابط غير موجود (404).');
+      } else if (res.statusCode != 200 && res.statusCode != 206) {
+        throw ApiError('فشل التنزيل (${res.statusCode}).');
+      }
+      if (have >= 0) {
+        final resume = res.statusCode == 206 && have > 0;
+        if (!resume) have = 0;
+        final total = res.contentLength == null ? -1 : have + res.contentLength!;
+        out = part.openWrite(mode: resume ? FileMode.append : FileMode.write);
+        var last = DateTime.now();
+        await for (final chunk in res.stream) {
+          out.add(chunk);
+          have += chunk.length;
+          if (DateTime.now().difference(last).inMilliseconds > 250) {
+            last = DateTime.now();
+            prog[file] = total > 0 ? have / total : -1;
+            notifyListeners();
+          }
+        }
+        await out.flush();
+        await out.close();
+        out = null;
+      }
+      final raf = await part.open();
+      final magic = await raf.read(4);
+      final size = await raf.length();
+      await raf.close();
+      if (size < 1 << 20 || String.fromCharCodes(magic) != 'GGUF') {
+        await part.delete();
+        throw ApiError('الملف المُنزَّل ليس نموذج GGUF صالحًا.');
+      }
+      await part.rename('${d.path}/$file');
+      prog.remove(file);
+    } catch (e) {
+      try {
+        await out?.close();
+      } catch (_) {}
+      prog.remove(file);
+      if (!_cancelled.remove(file)) {
+        err[file] = e is ApiError
+            ? e.msg
+            : (e is SocketException || e is http.ClientException || e is TimeoutException)
+                ? 'انقطع الاتصال. أعد المحاولة وسيُستأنف التنزيل.'
+                : 'خطأ: $e';
+      }
+    } finally {
+      _cl.remove(file)?.close();
+      notifyListeners();
+    }
+  }
+}
+
+String _fileFromUrl(String url) {
+  final u = Uri.tryParse(url.trim());
+  if (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.pathSegments.isEmpty) {
+    return '';
+  }
+  final n = Uri.decodeComponent(u.pathSegments.last).replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  return n.toLowerCase().endsWith('.gguf') ? n : '';
+}
+
+class LocalPage extends StatefulWidget {
+  final String selected;
+  const LocalPage(this.selected, {super.key});
+  @override
+  State<LocalPage> createState() => _LocalPageState();
+}
+
+class _LocalPageState extends State<LocalPage> {
+  final _dl = Downloader.i;
+  final _url = TextEditingController();
+  List<File> _files = [];
+  bool _importing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dl.addListener(_onDl);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _dl.removeListener(_onDl);
+    _url.dispose();
+    super.dispose();
+  }
+
+  void _onDl() {
+    if (!mounted) return;
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final f = await LocalRt.list();
+    if (mounted) setState(() => _files = f);
+  }
+
+  void _snack(String s) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
+
+  bool _has(String name) => _files.any((f) => LocalRt.nameOf(f) == name);
+
+  Future<void> _delete(File f) async {
+    final n = LocalRt.nameOf(f);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('حذف النموذج'),
+        content: Text(n, textDirection: TextDirection.ltr),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (LocalRt.isRunning(n)) await LocalRt.stop();
+    await f.delete();
+    if (n == widget.selected && mounted) {
+      Navigator.pop(context, '');
+      return;
+    }
+    _refresh();
+  }
+
+  void _fromUrl() {
+    final f = _fileFromUrl(_url.text);
+    if (f.isEmpty) {
+      _snack('أدخل رابطًا مباشرًا ينتهي بـ .gguf');
+      return;
+    }
+    _dl.start(_url.text.trim(), f);
+    _url.clear();
+  }
+
+  Future<void> _import() async {
+    setState(() => _importing = true);
+    try {
+      final r = await FilePicker.platform.pickFiles(type: FileType.any);
+      final p = r?.files.single.path;
+      if (p == null) return;
+      final name = p.split('/').last.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      if (!name.toLowerCase().endsWith('.gguf')) {
+        _snack('اختر ملفًا بصيغة .gguf');
+        return;
+      }
+      final d = await LocalRt.dir();
+      await File(p).copy('${d.path}/$name');
+      try {
+        await File(p).delete(); // نسخة file_picker المؤقتة فقط
+      } catch (_) {}
+      _snack('تم استيراد النموذج.');
+      _refresh();
+    } catch (e) {
+      _snack('تعذّر الاستيراد: $e');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Widget _dlTrailing(String file, String url) {
+    if (_has(file)) return const Icon(Icons.check_circle, color: Colors.green);
+    if (_dl.busy(file)) {
+      final v = _dl.prog[file] ?? 0;
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 3, value: v >= 0 ? v : null),
+        ),
+        IconButton(
+          tooltip: 'إيقاف',
+          icon: const Icon(Icons.close),
+          onPressed: () => _dl.cancel(file),
+        ),
+      ]);
+    }
+    return IconButton(
+      tooltip: 'تحميل',
+      icon: const Icon(Icons.download_rounded),
+      onPressed: () => _dl.start(url, file),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final partial = _dl.prog.keys.where((k) => !_has(k) && !catalog.any((m) => m.file == k)).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('النماذج المحلية')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'تعمل النماذج على جهازك بدون إنترنت (نصوص فقط). يُنصح بالتحميل عبر Wi-Fi، وبهاتف ذاكرته 4 GB فأكثر للنماذج الصغيرة.',
+            style: TextStyle(color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          Text('نماذجك', style: Theme.of(context).textTheme.labelLarge),
+          if (_files.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text('لا توجد نماذج محمّلة بعد.'),
+            ),
+          for (final f in _files)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  LocalRt.nameOf(f) == widget.selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: cs.primary,
+                ),
+                title: Text(LocalRt.nameOf(f), textDirection: TextDirection.ltr),
+                subtitle: Text(fmtSize(f.lengthSync())),
+                onTap: () => Navigator.pop(context, LocalRt.nameOf(f)),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _delete(f),
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Text('تحميل نموذج', style: Theme.of(context).textTheme.labelLarge),
+          for (final m in catalog)
+            Card(
+              child: ListTile(
+                title: Text(m.name),
+                subtitle: _dl.err[m.file] != null
+                    ? Text(_dl.err[m.file]!, style: TextStyle(color: cs.error))
+                    : Text(_dl.busy(m.file) && (_dl.prog[m.file] ?? 0) > 0
+                        ? '${((_dl.prog[m.file] ?? 0) * 100).toStringAsFixed(0)}%'
+                        : m.size),
+                trailing: _dlTrailing(m.file, m.url),
+              ),
+            ),
+          for (final k in partial)
+            Card(
+              child: ListTile(
+                title: Text(k, textDirection: TextDirection.ltr),
+                subtitle: Text(_dl.prog[k]! >= 0 ? '${(_dl.prog[k]! * 100).toStringAsFixed(0)}%' : '...'),
+                trailing: _dlTrailing(k, ''),
+              ),
+            ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _url,
+            textDirection: TextDirection.ltr,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+              labelText: 'رابط نموذج GGUF مباشر',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(icon: const Icon(Icons.download_rounded), onPressed: _fromUrl),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _importing ? null : _import,
+            icon: const Icon(Icons.folder_open_rounded),
+            label: const Text('استيراد ملف .gguf من الجهاز'),
+          ),
+        ],
+      ),
+    );
+  }
+}

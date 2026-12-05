@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+import 'local.dart';
 
 const textExts = [
   'txt', 'md', 'json', 'csv', 'xml', 'html', 'css', 'js', 'ts', 'py', 'dart',
@@ -70,7 +71,7 @@ class Chat {
 }
 
 class Cfg {
-  String baseUrl, model, system, sttModel;
+  String baseUrl, model, system, sttModel, local;
   double temp;
   List<String> keys;
   int keyIdx;
@@ -79,6 +80,7 @@ class Cfg {
     this.model = '',
     this.system = '',
     this.sttModel = '',
+    this.local = '',
     this.temp = 0.7,
     List<String>? keys,
     this.keyIdx = 0,
@@ -97,7 +99,8 @@ class Cfg {
     return true;
   }
 
-  bool get ready => baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
+  bool get isLocal => local.trim().isNotEmpty;
+  bool get ready => isLocal || (baseUrl.trim().isNotEmpty && model.trim().isNotEmpty);
   Map<String, dynamic> toJson() => {
         'baseUrl': baseUrl,
         'keys': keys,
@@ -105,6 +108,7 @@ class Cfg {
         'model': model,
         'system': system,
         'sttModel': sttModel,
+        'local': local,
         'temp': temp,
       };
   factory Cfg.fromJson(Map<String, dynamic> j) {
@@ -120,6 +124,7 @@ class Cfg {
       model: (j['model'] as String?) ?? '',
       system: (j['system'] as String?) ?? '',
       sttModel: (j['sttModel'] as String?) ?? '',
+      local: (j['local'] as String?) ?? '',
       temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
       keys: ks,
       keyIdx: (j['keyIdx'] as int?) ?? 0,
@@ -132,6 +137,7 @@ const presets = <String, String>{
   'OpenAI': 'https://api.openai.com/v1',
   'Groq': 'https://api.groq.com/openai/v1',
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
+  'Numes': 'https://api.numes.ai/api/v1',
   'Ollama': 'http://localhost:11434/v1',
 };
 
@@ -311,6 +317,7 @@ class ApiError implements Exception {
 }
 
 String _base(Cfg c) {
+  if (c.isLocal) return localBase;
   var b = c.baseUrl.trim();
   while (b.endsWith('/')) {
     b = b.substring(0, b.length - 1);
@@ -425,6 +432,9 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
         text += '\n[مرفق غير متاح: ${a.name}]';
         continue;
       }
+      if (c.isLocal && (a.kind == 'image' || a.kind == 'audio')) {
+        throw ApiError('النماذج المحلية نصية فقط، لا تدعم الصور أو الصوت.');
+      }
       if (a.kind == 'image') {
         final mime = switch (a.ext) {
           'png' => 'image/png',
@@ -494,6 +504,13 @@ Stream<String> chatStream(
   final client = http.Client();
   try {
     final msgs = await _build(c, history);
+    if (c.isLocal) {
+      if (!LocalRt.isRunning(c.local)) {
+        onNotice?.call('جارٍ تحميل النموذج في الذاكرة… قد يستغرق ذلك دقيقة.');
+      }
+      await LocalRt.ensure(c.local);
+    }
+    final wait = c.isLocal ? const Duration(minutes: 10) : const Duration(seconds: 90);
     final tried = <int>{};
     while (true) {
       tried.add(c.keyIdx);
@@ -502,12 +519,12 @@ Stream<String> chatStream(
         final req = http.Request('POST', Uri.parse('${_base(c)}/chat/completions'))
           ..headers.addAll(_headers(c))
           ..body = jsonEncode({
-            'model': c.model.trim(),
+            'model': c.isLocal ? c.local : c.model.trim(),
             'messages': msgs,
             'temperature': c.temp,
             'stream': true,
           });
-        final res = await client.send(req).timeout(const Duration(seconds: 90));
+        final res = await client.send(req).timeout(wait);
         if (res.statusCode != 200) {
           throw ApiError(
             _httpErr(res.statusCode, await res.stream.bytesToString()),
@@ -517,7 +534,7 @@ Stream<String> chatStream(
         final lines = res.stream
             .transform(utf8.decoder)
             .transform(const LineSplitter())
-            .timeout(const Duration(seconds: 90));
+            .timeout(wait);
         await for (final line in lines) {
           if (!line.startsWith('data:')) continue;
           final d = line.substring(5).trim();

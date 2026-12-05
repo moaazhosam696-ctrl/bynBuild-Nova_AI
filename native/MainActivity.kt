@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
                         startActivity(i)
                         result.success(true)
                     }
+                    "nativeDir" -> result.success(applicationInfo.nativeLibraryDir)
                     "contacts" -> result.success(contactsGranted())
                     "requestContacts" -> {
                         if (contactsGranted()) {

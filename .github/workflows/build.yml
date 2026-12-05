@@ -23,6 +23,22 @@ jobs:
         run: |
           mkdir -p ~/.android
           cp debug.keystore ~/.android/debug.keystore
+      - name: Build llama.cpp server for arm64 (on-device models)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          git clone --depth 1 --branch b6000 https://github.com/ggml-org/llama.cpp llama.cpp
+          cmake -S llama.cpp -B lbuild \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=ON \
+            -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod
+          cmake --build lbuild --config Release --target llama-server -j"$(nproc)"
+          BIN=$(find lbuild -type f -name llama-server | head -n 1)
+          test -n "$BIN" || { echo "llama-server not built"; exit 1; }
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN" || true
+          mkdir -p llama-out
+          cp "$BIN" llama-out/libllama_server.so
       - name: Generate Android platform and apply settings
         run: |
           flutter create --platforms=android --project-name ai_chat --org com.aichat .
@@ -36,6 +52,13 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.READ_CONTACTS" />\n    <application android:usesCleartextTraffic="true"|' $M
           grep -q 'android:icon="@mipmap/ic_launcher"' $M || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' $M
           sed -i 's|android:label="[^"]*"|android:label="AI Chat"|' $M
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp llama-out/libllama_server.so android/app/src/main/jniLibs/arm64-v8a/
+          if [ -f android/app/build.gradle ]; then
+            printf '\nandroid {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle
+          else
+            printf '\nandroid {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle.kts
+          fi
       - run: flutter pub get
       - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=GITHUB_REPO=${{ github.repository }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk ai-chat.apk
