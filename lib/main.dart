@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'chat_page.dart';
 import 'data.dart';
 import 'intro_page.dart';
+import 'local.dart';
 import 'login_page.dart';
 
 Future<void> main() async {
@@ -147,8 +148,28 @@ class App extends StatefulWidget {
   State<App> createState() => _AppState();
 }
 
-class _AppState extends State<App> {
+class _AppState extends State<App> with WidgetsBindingObserver {
   bool _intro = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // عند إغلاق التطبيق لا يبقى محرّك النموذج يستهلك المعالج في الخلفية
+    if (state == AppLifecycleState.detached) {
+      LocalRt.stop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

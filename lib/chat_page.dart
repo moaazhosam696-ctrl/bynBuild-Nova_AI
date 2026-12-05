@@ -25,6 +25,8 @@ class _ChatPageState extends State<ChatPage> {
   final _picker = ImagePicker();
   final List<Att> _pending = [];
   StreamSubscription<String>? _sub;
+  Timer? _tick;
+  bool _dirty = false;
   Chat? _chat;
   Msg? _reply;
   bool _busy = false;
@@ -48,6 +50,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     _sub?.cancel();
+    _tick?.cancel();
     _ctl.dispose();
     _scroll.dispose();
     _focus.dispose();
@@ -156,8 +159,16 @@ class _ChatPageState extends State<ChatPage> {
     _sub = chatStream(st.cfg, history, onNotice: _snack, withPdf: true).listen(
       (d) {
         reply.content += d;
-        if (mounted) setState(() {});
-        _scrollDown();
+        _dirty = true;
+        // تحديث الواجهة كل ~100ms بدل كل كلمة، لتجنّب تجمّد الشاشة
+        _tick ??= Timer(const Duration(milliseconds: 100), () {
+          _tick = null;
+          if (mounted && _dirty) {
+            _dirty = false;
+            setState(() {});
+            _scrollDown();
+          }
+        });
       },
       onError: (Object e) => _finish(e.toString()),
       onDone: () => _finish(),
@@ -194,6 +205,9 @@ class _ChatPageState extends State<ChatPage> {
 
   void _finish([String? err]) {
     _sub = null;
+    _tick?.cancel();
+    _tick = null;
+    _dirty = false;
     final chat = _chat, reply = _reply;
     if (chat != null && reply != null && reply.content.isEmpty) {
       chat.msgs.remove(reply);
@@ -259,14 +273,14 @@ class _ChatPageState extends State<ChatPage> {
     if (mounted) setState(() {});
   }
 
-  Widget _mdView(String data, ColorScheme cs) {
+  Widget _mdView(String data, ColorScheme cs, {bool sel = true}) {
     return SizedBox(
       width: double.infinity,
       child: Directionality(
         textDirection: dirOf(data),
         child: MarkdownBody(
           data: data,
-          selectable: true,
+          selectable: sel,
           styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
             p: const TextStyle(fontSize: 16, height: 1.6),
             code: TextStyle(
@@ -298,7 +312,7 @@ class _ChatPageState extends State<ChatPage> {
     var k = 0;
     for (final s in segs) {
       if (!s.isPdf) {
-        out.add(_mdView(s.text, cs));
+        out.add(_mdView(s.text, cs, sel: !streaming));
         continue;
       }
       final idx = k++;

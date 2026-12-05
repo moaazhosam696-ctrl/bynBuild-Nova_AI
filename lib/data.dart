@@ -529,8 +529,13 @@ Stream<String> chatStream(
           ..body = jsonEncode({
             'model': c.isLocal ? c.local : c.model.trim(),
             'messages': msgs,
-            'temperature': c.temp,
+            'temperature': c.isLocal ? (c.temp > 0.7 ? 0.7 : c.temp) : c.temp,
             'stream': true,
+            // النماذج المحلية الصغيرة قد تدخل في تكرار لا ينتهي فتجمّد الواجهة
+            if (c.isLocal) 'max_tokens': 1024,
+            if (c.isLocal) 'repeat_penalty': 1.15,
+            if (c.isLocal) 'top_k': 40,
+            if (c.isLocal) 'top_p': 0.9,
           });
         final res = await client.send(req).timeout(wait);
         if (res.statusCode != 200) {

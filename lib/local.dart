@@ -109,6 +109,17 @@ class LocalRt {
     return f.whenComplete(() => _starting = null);
   }
 
+  /// تشغيل المحرّك بأولوية منخفضة (إن توفر nice) حتى لا يجمّد واجهة التطبيق والنظام.
+  static Future<Process> _spawn(String bin, List<String> args) async {
+    try {
+      if (File('/system/bin/nice').existsSync() && File('/system/bin/sh').existsSync()) {
+        return await Process.start(
+            '/system/bin/sh', ['-c', 'exec nice -n 10 "\$0" "\$@"', bin, ...args]);
+      }
+    } catch (_) {}
+    return Process.start(bin, args);
+  }
+
   static Future<void> _start(String file) async {
     if (_p != null && _loaded == file && await _healthy()) return;
     await stop();
@@ -117,14 +128,17 @@ class LocalRt {
       throw ApiError('ملف النموذج غير موجود. حمّله من الإعدادات > محلي.');
     }
     final bin = await _bin();
-    final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 6);
+    final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 4);
     _log = '';
-    final p = await Process.start(bin, [
+    final p = await _spawn(bin, [
       '-m', path,
       '--host', '127.0.0.1',
       '--port', '$localPort',
       '-c', '4096',
       '-t', '$threads',
+      '-np', '1',
+      '-b', '256',
+      '-ub', '256',
     ]);
     _p = p;
     _loaded = file;
