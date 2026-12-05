@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -15,6 +16,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
+    private var player: MediaPlayer? = null
 
     private fun contactsGranted(): Boolean {
         return Build.VERSION.SDK_INT < 23 ||
@@ -68,6 +70,29 @@ class MainActivity : FlutterActivity() {
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(i)
                         result.success(true)
+                    }
+                    "playSound" -> {
+                        val path = call.argument<String>("path")
+                        if (path == null) {
+                            result.success(false)
+                        } else {
+                            try {
+                                player?.release()
+                                val mp = MediaPlayer()
+                                mp.setDataSource(path)
+                                mp.setVolume(0.7f, 0.7f)
+                                mp.setOnPreparedListener { it.start() }
+                                mp.setOnCompletionListener { done ->
+                                    done.release()
+                                    if (player === done) player = null
+                                }
+                                player = mp
+                                mp.prepareAsync()
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
+                        }
                     }
                     "nativeDir" -> result.success(applicationInfo.nativeLibraryDir)
                     "saveDownload" -> {

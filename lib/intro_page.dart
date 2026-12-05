@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'package:audioplayers/audioplayers.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// شاشة بداية قصيرة: جملة بالعربية ثم ما يعادلها بالإنجليزية مع نغمة رقيقة.
 class IntroPage extends StatefulWidget {
@@ -15,7 +17,6 @@ class _IntroPageState extends State<IntroPage> with TickerProviderStateMixin {
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
   late final AnimationController _en =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
-  AudioPlayer? _player;
   Timer? _t1, _t2;
   bool _done = false;
 
@@ -32,10 +33,14 @@ class _IntroPageState extends State<IntroPage> with TickerProviderStateMixin {
 
   Future<void> _playSound() async {
     try {
-      final p = AudioPlayer();
-      _player = p;
-      await p.setVolume(0.7);
-      await p.play(AssetSource('sounds/intro.wav'));
+      final data = await rootBundle.load('assets/sounds/intro.wav');
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/intro.wav');
+      await f.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+      await const MethodChannel('wa').invokeMethod('playSound', {'path': f.path});
     } catch (_) {
       // الصوت اختياري: أي فشل لا يؤثر على التطبيق
     }
@@ -53,9 +58,6 @@ class _IntroPageState extends State<IntroPage> with TickerProviderStateMixin {
     _t2?.cancel();
     _ar.dispose();
     _en.dispose();
-    try {
-      _player?.dispose();
-    } catch (_) {}
     super.dispose();
   }
 
