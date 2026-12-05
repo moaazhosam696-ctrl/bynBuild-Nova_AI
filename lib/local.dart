@@ -64,11 +64,25 @@ class LocalRt {
 
   static bool isRunning(String file) => _p != null && _loaded == file;
 
+  /// هل يدعم المعالج تعليمات dotprod؟ (وإلا يحدث SIGILL عند أول عملية حسابية)
+  static Future<bool> _hasDotprod() async {
+    try {
+      final t = await File('/proc/cpuinfo').readAsString();
+      return RegExp(r'\basimddp\b').hasMatch(t);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<String> _bin() async {
     var d = '';
     try {
       d = await _ch.invokeMethod<String>('nativeDir') ?? '';
     } catch (_) {}
+    if (d.isNotEmpty && await _hasDotprod()) {
+      final fast = File('$d/libllama_server_dp.so');
+      if (await fast.exists()) return fast.path;
+    }
     final f = File('$d/libllama_server.so');
     if (d.isEmpty || !await f.exists()) {
       throw ApiError('محرّك النماذج المحلية غير متوفر على هذا الجهاز (يتطلب معالج ARM 64-bit).');
@@ -122,8 +136,10 @@ class LocalRt {
 
     p.stdout.listen(sink, onError: (_) {});
     p.stderr.listen(sink, onError: (_) {});
-    unawaited(p.exitCode.then((_) {
+    var code = 0;
+    unawaited(p.exitCode.then((c) {
       exited = true;
+      code = c;
       if (identical(_p, p)) {
         _p = null;
         _loaded = null;
@@ -133,7 +149,12 @@ class LocalRt {
     while (DateTime.now().isBefore(end)) {
       if (exited) {
         final tail = _log.trim().split('\n').reversed.take(4).toList().reversed.join('\n');
-        throw ApiError('تعذّر تشغيل النموذج (قد تكون الذاكرة غير كافية أو الملف غير صالح).\n$tail');
+        final why = code == -4 || code == 132
+            ? 'المعالج لا يدعم تعليمات المحرّك (SIGILL).'
+            : code == -9 || code == 137
+                ? 'أُنهيت العملية بسبب نقص الذاكرة.'
+                : 'قد يكون الملف غير صالح.';
+        throw ApiError('تعذّر تشغيل النموذج ($why رمز الخروج: $code)\n$tail');
       }
       if (await _healthy()) return;
       await Future.delayed(const Duration(milliseconds: 600));

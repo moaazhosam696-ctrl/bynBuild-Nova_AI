@@ -29,22 +29,29 @@ jobs:
           ACTUAL=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:' | sed 's/.*SHA1: //' | tr -d ':' | tr 'a-f' 'A-F')
           echo "Keystore SHA-1: $ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "debug.keystore does not match the pinned key"; exit 1; }
-      - name: Build llama.cpp server for arm64 (on-device models)
+      - name: Build llama.cpp server for arm64 (two CPU variants)
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
           git clone --depth 1 --branch b6000 https://github.com/ggml-org/llama.cpp llama.cpp
-          cmake -S llama.cpp -B lbuild \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-            -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=ON \
-            -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod
-          cmake --build lbuild --config Release --target llama-server -j"$(nproc)"
-          BIN=$(find lbuild -type f -name llama-server | head -n 1)
-          test -n "$BIN" || { echo "llama-server not built"; exit 1; }
-          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN" || true
           mkdir -p llama-out
-          cp "$BIN" llama-out/libllama_server.so
+          build_variant() {
+            NAME="$1"; ARCH="$2"; OUT="$3"
+            cmake -S llama.cpp -B "lbuild-$NAME" \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+              -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+              -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=ON \
+              -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH="$ARCH"
+            cmake --build "lbuild-$NAME" --config Release --target llama-server -j"$(nproc)"
+            BIN=$(find "lbuild-$NAME" -type f -name llama-server | head -n 1)
+            test -n "$BIN" || { echo "llama-server ($NAME) not built"; exit 1; }
+            "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN" || true
+            cp "$BIN" "llama-out/$OUT"
+          }
+          # Baseline: runs on every arm64 phone (no dotprod needed)
+          build_variant base armv8-a libllama_server.so
+          # Fast: only for CPUs that report asimddp (checked at runtime)
+          build_variant dp armv8.2-a+dotprod libllama_server_dp.so
       - name: Generate Android platform and apply settings
         run: |
           flutter create --platforms=android --project-name ai_chat --org com.aichat .
@@ -59,7 +66,7 @@ jobs:
           grep -q 'android:icon="@mipmap/ic_launcher"' $M || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' $M
           sed -i 's|android:label="[^"]*"|android:label="AI Chat"|' $M
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp llama-out/libllama_server.so android/app/src/main/jniLibs/arm64-v8a/
+          cp llama-out/*.so android/app/src/main/jniLibs/arm64-v8a/
           if [ -f android/app/build.gradle ]; then
             printf '\nandroid {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle
           else
