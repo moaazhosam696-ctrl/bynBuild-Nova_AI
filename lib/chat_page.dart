@@ -7,6 +7,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 import 'agent_page.dart';
 import 'data.dart';
+import 'pdf_maker.dart';
 import 'settings_page.dart';
 import 'update.dart';
 
@@ -28,6 +29,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _busy = false;
   bool _web = false;
   String? _error;
+  final Set<Msg> _genBusy = {};
 
   AppState get st => widget.st;
 
@@ -96,7 +98,7 @@ class _ChatPageState extends State<ChatPage> {
     });
     _scrollDown();
     final history = chat.msgs.sublist(0, chat.msgs.length - 1);
-    _sub = chatStream(st.cfg, history, onNotice: _snack).listen(
+    _sub = chatStream(st.cfg, history, onNotice: _snack, withPdf: true).listen(
       (d) {
         reply.content += d;
         if (mounted) setState(() {});
@@ -150,6 +152,103 @@ class _ChatPageState extends State<ChatPage> {
       });
     }
     st.save();
+    if (err == null && reply != null && reply.content.isNotEmpty) {
+      unawaited(_autoPdf(reply));
+    }
+  }
+
+  void _putGen(Msg m, int k, Att a) {
+    while (m.atts.length <= k) {
+      m.atts.add(Att('genpdf', '', ''));
+    }
+    m.atts[k] = a;
+  }
+
+  /// بعد اكتمال الرد: ينشئ كل ملفات PDF المطلوبة ويحمّلها تلقائيًا.
+  Future<void> _autoPdf(Msg m) async {
+    final segs = splitPdf(m.content, finalMode: true).where((s) => s.isPdf).toList();
+    if (segs.isEmpty) return;
+    if (mounted) setState(() => _genBusy.add(m));
+    var saved = 0;
+    for (var k = 0; k < segs.length; k++) {
+      try {
+        final a = await generatePdfAtt(segs[k]);
+        _putGen(m, k, a);
+        if ((a.text ?? '').isNotEmpty) saved++;
+      } catch (e) {
+        _putGen(m, k, Att('genpdf', '', ''));
+        _snack('تعذّر إنشاء ملف PDF: $e');
+      }
+    }
+    _genBusy.remove(m);
+    if (mounted) setState(() {});
+    st.save();
+    if (saved > 0) {
+      _snack(saved == 1
+          ? 'تم إنشاء الملف وحفظه في التنزيلات'
+          : 'تم إنشاء $saved ملفات وحفظها في التنزيلات');
+    }
+  }
+
+  /// إنشاء ملف واحد يدويًا (إعادة المحاولة).
+  Future<void> _genAt(Msg m, int k, PdfSeg s) async {
+    if (_genBusy.contains(m)) return;
+    setState(() => _genBusy.add(m));
+    try {
+      _putGen(m, k, await generatePdfAtt(s));
+      st.save();
+    } catch (e) {
+      _snack('تعذّر إنشاء الملف: $e');
+    }
+    _genBusy.remove(m);
+    if (mounted) setState(() {});
+  }
+
+  Widget _mdView(String data, ColorScheme cs) {
+    return SizedBox(
+      width: double.infinity,
+      child: Directionality(
+        textDirection: dirOf(data),
+        child: MarkdownBody(
+          data: data,
+          selectable: true,
+          styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+            p: const TextStyle(fontSize: 16, height: 1.6),
+            code: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 14,
+              backgroundColor: cs.surfaceContainerHighest,
+            ),
+            codeblockDecoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _assistantBody(Msg m, bool streaming, ColorScheme cs) {
+    final segs = splitPdf(m.content, finalMode: !streaming);
+    final gens = m.atts.where((a) => a.kind == 'genpdf').toList();
+    final out = <Widget>[];
+    var k = 0;
+    for (final s in segs) {
+      if (!s.isPdf) {
+        out.add(_mdView(s.text, cs));
+        continue;
+      }
+      final idx = k++;
+      final att = idx < gens.length ? gens[idx] : null;
+      out.add(PdfCard(
+        title: pdfTitle(s),
+        att: att,
+        busy: att == null && (streaming || _genBusy.contains(m)),
+        onGenerate: () => _genAt(m, idx, s),
+      ));
+    }
+    return out;
   }
 
   void _stop() {
@@ -538,28 +637,7 @@ class _ChatPageState extends State<ChatPage> {
               ),
             )
           else
-            SizedBox(
-              width: double.infinity,
-              child: Directionality(
-                textDirection: dir,
-                child: MarkdownBody(
-                  data: m.content,
-                  selectable: true,
-                  styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                    p: const TextStyle(fontSize: 16, height: 1.6),
-                    code: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 14,
-                      backgroundColor: cs.surfaceContainerHighest,
-                    ),
-                    codeblockDecoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            ..._assistantBody(m, streaming, cs),
           if (!streaming && m.content.isNotEmpty)
             IconButton(
               visualDensity: VisualDensity.compact,

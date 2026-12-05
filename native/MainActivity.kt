@@ -1,13 +1,17 @@
 package com.aichat.ai_chat
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
@@ -15,6 +19,33 @@ class MainActivity : FlutterActivity() {
     private fun contactsGranted(): Boolean {
         return Build.VERSION.SDK_INT < 23 ||
             checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun saveToDownloads(path: String, name: String): String {
+        val src = File(path)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("insert failed")
+            contentResolver.openOutputStream(uri)?.use { out ->
+                src.inputStream().use { it.copyTo(out) }
+            } ?: throw IllegalStateException("open failed")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            return "Download/" + name
+        }
+        // أندرويد 9 وأقدم: مجلد التطبيق الخارجي (لا يحتاج صلاحية).
+        val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+        dir.mkdirs()
+        val dst = File(dir, name)
+        src.copyTo(dst, overwrite = true)
+        return dst.absolutePath
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -39,6 +70,19 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "nativeDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    "saveDownload" -> {
+                        val path = call.argument<String>("path")
+                        val name = call.argument<String>("name")
+                        if (path == null || name == null) {
+                            result.error("args", "missing arguments", null)
+                        } else {
+                            try {
+                                result.success(saveToDownloads(path, name))
+                            } catch (e: Exception) {
+                                result.error("save", e.message, null)
+                            }
+                        }
+                    }
                     "contacts" -> result.success(contactsGranted())
                     "requestContacts" -> {
                         if (contactsGranted()) {

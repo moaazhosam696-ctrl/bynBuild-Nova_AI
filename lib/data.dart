@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import 'local.dart';
+import 'pdf_maker.dart';
 
 const textExts = [
   'txt', 'md', 'json', 'csv', 'xml', 'html', 'css', 'js', 'ts', 'py', 'dart',
@@ -415,12 +416,18 @@ String _zipText(Uint8List bytes) {
   return out.length > _maxZipChars + 5000 ? out.substring(0, _maxZipChars + 5000) : out;
 }
 
-Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history) async {
+Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
+    {bool withPdf = false}) async {
+  final sys = [
+    if (c.system.trim().isNotEmpty) c.system.trim(),
+    if (withPdf) pdfHint,
+  ].join('\n\n');
   final out = <Map<String, dynamic>>[
-    if (c.system.trim().isNotEmpty) {'role': 'system', 'content': c.system.trim()},
+    if (sys.isNotEmpty) {'role': 'system', 'content': sys},
   ];
   for (final m in history) {
-    if (m.atts.isEmpty) {
+    // مرفقات المساعد (ملفات PDF المُنشأة) لا تُرسل للنموذج.
+    if (m.atts.isEmpty || m.role == 'assistant') {
       out.add({'role': m.role, 'content': m.content});
       continue;
     }
@@ -500,10 +507,11 @@ Stream<String> chatStream(
   Cfg c,
   List<Msg> history, {
   void Function(String)? onNotice,
+  bool withPdf = false,
 }) async* {
   final client = http.Client();
   try {
-    final msgs = await _build(c, history);
+    final msgs = await _build(c, history, withPdf: withPdf);
     if (c.isLocal) {
       if (!LocalRt.isRunning(c.local)) {
         onNotice?.call('جارٍ تحميل النموذج في الذاكرة… قد يستغرق ذلك دقيقة.');
