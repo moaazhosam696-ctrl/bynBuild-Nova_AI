@@ -1,7 +1,7 @@
 name: ai_chat
 description: AI chat client for OpenAI-compatible models.
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.5.0+6
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -12,6 +12,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   http: ^1.2.2
+  webview_flutter: ^4.10.0
   google_sign_in: ^6.2.2
   shared_preferences: ^2.3.3
   flutter_markdown: ^0.7.4+1

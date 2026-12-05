@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:image_picker/image_picker.dart';
+import 'agent_page.dart';
 import 'data.dart';
 import 'settings_page.dart';
 import 'update.dart';
@@ -25,6 +26,7 @@ class _ChatPageState extends State<ChatPage> {
   Chat? _chat;
   Msg? _reply;
   bool _busy = false;
+  bool _web = false;
   String? _error;
 
   AppState get st => widget.st;
@@ -67,6 +69,14 @@ class _ChatPageState extends State<ChatPage> {
       _openSettings();
       return;
     }
+    if (_web) {
+      if (_pending.isNotEmpty) {
+        _snack('المرفقات غير مدعومة في وضع الويب. أزلها أو أوقف وضع الويب.');
+        return;
+      }
+      _runAgent(text);
+      return;
+    }
     final chat = st.current;
     final atts = List<Att>.from(_pending);
     _pending.clear();
@@ -96,6 +106,33 @@ class _ChatPageState extends State<ChatPage> {
       onDone: () => _finish(),
       cancelOnError: true,
     );
+  }
+
+  Future<void> _runAgent(String text) async {
+    final chat = st.current;
+    final prev = chat.msgs.where((m) => m.content.trim().isNotEmpty).toList();
+    final tail = prev.length > 6 ? prev.sublist(prev.length - 6) : prev;
+    final ctx = tail
+        .map((m) =>
+            '${m.role == 'user' ? 'المستخدم' : 'المساعد'}: ${m.content.length > 400 ? m.content.substring(0, 400) : m.content}')
+        .join('\n');
+    chat.msgs.add(Msg('user', text));
+    if (chat.msgs.length == 1) {
+      chat.title = text.length > 30 ? '${text.substring(0, 30)}…' : text;
+    }
+    _ctl.clear();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _scrollDown();
+    final r = await Navigator.of(context).push<AgentResult>(
+      MaterialPageRoute(builder: (_) => AgentPage(st, text, context: ctx)),
+    );
+    chat.msgs.add(Msg('assistant', r?.text ?? 'أُوقفت المهمة قبل اكتمالها.'));
+    if (mounted) setState(() => _busy = false);
+    st.save();
+    _scrollDown();
   }
 
   void _finish([String? err]) {
@@ -560,6 +597,19 @@ class _ChatPageState extends State<ChatPage> {
             SizedBox(
               height: 48,
               child: IconButton(
+                tooltip: 'وضع الويب (تنفيذ مهام على المواقع)',
+                isSelected: _web,
+                icon: const Icon(Icons.public),
+                selectedIcon: Icon(Icons.public, color: cs.primary),
+                style: _web
+                    ? IconButton.styleFrom(backgroundColor: cs.primaryContainer)
+                    : null,
+                onPressed: _busy ? null : () => setState(() => _web = !_web),
+              ),
+            ),
+            SizedBox(
+              height: 48,
+              child: IconButton(
                 tooltip: 'إرفاق',
                 icon: const Icon(Icons.attach_file_rounded),
                 onPressed: _busy ? null : _attachSheet,
@@ -572,7 +622,7 @@ class _ChatPageState extends State<ChatPage> {
                 maxLines: 6,
                 keyboardType: TextInputType.multiline,
                 decoration: InputDecoration(
-                  hintText: 'اكتب رسالتك...',
+                  hintText: _web ? 'المهمة التي تريد تنفيذها على الويب...' : 'اكتب رسالتك...',
                   filled: true,
                   fillColor: cs.surfaceContainerHighest,
                   contentPadding:
