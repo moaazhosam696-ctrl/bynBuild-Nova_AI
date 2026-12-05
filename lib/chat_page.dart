@@ -219,8 +219,14 @@ class _ChatPageState extends State<ChatPage> {
               fontSize: 14,
               backgroundColor: cs.surfaceContainerHighest,
             ),
+            codeblockPadding: const EdgeInsets.all(12),
             codeblockDecoration: BoxDecoration(
               color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            blockquoteDecoration: BoxDecoration(
+              color: cs.surfaceContainerHighest.withAlpha(120),
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -543,41 +549,70 @@ class _ChatPageState extends State<ChatPage> {
   Widget _empty() {
     final cs = Theme.of(context).colorScheme;
     const prompts = [
-      'اشرح لي مفهومًا علميًا بشكل مبسّط',
-      'ساعدني في كتابة بريد رسمي',
-      'اكتب لي دالة بلغة Python',
+      ['اشرح لي مفهومًا علميًا بشكل مبسّط', Icons.lightbulb_outline_rounded],
+      ['ساعدني في كتابة بريد رسمي', Icons.mail_outline_rounded],
+      ['اكتب لي دالة بلغة Python', Icons.code_rounded],
     ];
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.chat_bubble_outline_rounded, size: 40, color: cs.primary),
-            const SizedBox(height: 16),
-            Text('كيف أساعدك اليوم؟',
-                style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 20),
-            if (!st.cfg.ready) ...[
-              Text('حدّد عنوان الخادم واسم النموذج من الإعدادات للبدء.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: cs.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                onPressed: _openSettings,
-                child: const Text('فتح الإعدادات'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.auto_awesome_rounded,
+                    size: 34, color: cs.onPrimaryContainer),
               ),
-            ] else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final p in prompts)
-                    ActionChip(label: Text(p), onPressed: () => _send(p)),
-                ],
-              ),
-          ],
+              const SizedBox(height: 20),
+              Text('كيف أساعدك اليوم؟',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 24),
+              if (!st.cfg.ready) ...[
+                Text('حدّد عنوان الخادم واسم النموذج من الإعدادات للبدء.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: cs.onSurfaceVariant)),
+                const SizedBox(height: 16),
+                FilledButton.tonal(
+                  onPressed: _openSettings,
+                  child: const Text('فتح الإعدادات'),
+                ),
+              ] else
+                for (final p in prompts)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Material(
+                      color: cs.surfaceContainerHighest.withAlpha(140),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _send(p[0] as String),
+                        child: Padding(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          child: Row(
+                            children: [
+                              Icon(p[1] as IconData, size: 22, color: cs.primary),
+                              const SizedBox(width: 12),
+                              Expanded(child: Text(p[0] as String)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
         ),
       ),
     );
@@ -593,10 +628,10 @@ class _ChatPageState extends State<ChatPage> {
           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .85),
           child: Container(
             margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: cs.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -614,7 +649,7 @@ class _ChatPageState extends State<ChatPage> {
                   SelectableText(
                     m.content,
                     textDirection: dir,
-                    style: const TextStyle(height: 1.5),
+                    style: TextStyle(height: 1.5, color: cs.onPrimaryContainer),
                   ),
               ],
             ),
@@ -629,11 +664,11 @@ class _ChatPageState extends State<ChatPage> {
         children: [
           if (m.content.isEmpty)
             const Padding(
-              padding: EdgeInsets.all(4),
+              padding: EdgeInsets.all(6),
               child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2.2),
               ),
             )
           else
@@ -641,7 +676,8 @@ class _ChatPageState extends State<ChatPage> {
           if (!streaming && m.content.isNotEmpty)
             IconButton(
               visualDensity: VisualDensity.compact,
-              iconSize: 18,
+              iconSize: 17,
+              color: cs.onSurfaceVariant,
               tooltip: 'نسخ',
               icon: const Icon(Icons.copy_rounded),
               onPressed: () {
@@ -704,10 +740,18 @@ class _ChatPageState extends State<ChatPage> {
                   filled: true,
                   fillColor: cs.surfaceContainerHighest,
                   contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide(color: cs.primary.withAlpha(110), width: 1.2),
                   ),
                 ),
               ),
@@ -716,7 +760,7 @@ class _ChatPageState extends State<ChatPage> {
             IconButton.filled(
               style: IconButton.styleFrom(
                 fixedSize: const Size(48, 48),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: const CircleBorder(),
               ),
               onPressed: () => _busy ? _stop() : _send(),
               icon: Icon(_busy ? Icons.stop_rounded : Icons.arrow_upward_rounded),
@@ -763,11 +807,15 @@ class _ChatPageState extends State<ChatPage> {
             const Divider(height: 1),
             Expanded(
               child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 itemCount: st.chats.length,
                 itemBuilder: (_, i) {
                   final ch = st.chats[i];
                   return ListTile(
                     selected: i == st.cur,
+                    selectedTileColor:
+                        Theme.of(context).colorScheme.secondaryContainer.withAlpha(150),
+                    contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
                     title: Text(ch.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                     onTap: () {
                       _stop();

@@ -23,8 +23,10 @@ dependencies:
   open_filex: ^4.5.0
   archive: ^3.6.1
   syncfusion_flutter_pdf: '>=27.1.48 <29.0.0'
+  audioplayers: ^6.1.0
 
 flutter:
   uses-material-design: true
   assets:
     - assets/fonts/
+    - assets/sounds/

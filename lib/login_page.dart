@@ -45,8 +45,19 @@ class _LoginPageState extends State<LoginPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.chat_bubble_outline_rounded, size: 56, color: cs.primary),
-                  const SizedBox(height: 16),
+                  Center(
+                    child: Container(
+                      width: 88,
+                      height: 88,
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.auto_awesome_rounded,
+                          size: 42, color: cs.onPrimaryContainer),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                   Text('AI Chat',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium),
