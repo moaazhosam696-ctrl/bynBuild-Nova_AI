@@ -60,7 +60,15 @@ jobs:
             printf '\nandroid {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle.kts
           fi
       - run: flutter pub get
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=GITHUB_REPO=${{ github.repository }}
+      - name: Build APK (retries on Maven network failures)
+        run: |
+          printf '\norg.gradle.internal.http.connectionTimeout=120000\norg.gradle.internal.http.socketTimeout=120000\norg.gradle.internal.repository.max.retries=6\norg.gradle.internal.repository.initial.backoff=1000\n' >> android/gradle.properties
+          for i in 1 2 3; do
+            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=GITHUB_REPO=${{ github.repository }} && exit 0
+            echo "Attempt $i failed, retrying in 30s..."
+            sleep 30
+          done
+          exit 1
       - run: cp build/app/outputs/flutter-apk/app-release.apk ai-chat.apk
       - uses: actions/upload-artifact@v4
         with:
