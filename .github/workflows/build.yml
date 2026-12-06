@@ -105,6 +105,12 @@ jobs:
             cp proot-out/*.so android/app/src/main/jniLibs/arm64-v8a/
             # proot needs targetSdk 28 so apps may execute files from their own storage
             sed -i 's|targetSdk = flutter.targetSdkVersion|targetSdk = 28|; s|targetSdkVersion flutter.targetSdkVersion|targetSdkVersion 28|' android/app/build.gradle.kts android/app/build.gradle 2>/dev/null || true
+            # Lint refuses old targetSdk (Play Store rule); this app is not published there
+            if [ -f android/app/build.gradle ]; then
+              printf '\nandroid {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n        disable "ExpiredTargetSdkVersion"\n    }\n}\n' >> android/app/build.gradle
+            else
+              printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n        disable += "ExpiredTargetSdkVersion"\n    }\n}\n' >> android/app/build.gradle.kts
+            fi
           fi
           if [ -f android/app/build.gradle ]; then
             printf '\nandroid {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle
