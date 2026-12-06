@@ -52,6 +52,40 @@ jobs:
           build_variant base armv8-a libllama_server.so
           # Fast: only for CPUs that report asimddp (checked at runtime)
           build_variant dp armv8.2-a+dotprod libllama_server_dp.so
+      - name: Fetch proot for the agent Linux environment (optional, never fails the build)
+        continue-on-error: true
+        run: |
+          mkdir -p proot-out proot-work
+          cd proot-work
+          BASE=https://packages.termux.dev/apt/termux-main
+          curl -fsSL "$BASE/dists/stable/main/binary-aarch64/Packages" -o Packages
+          pkg_file() { awk -v p="$1" 'BEGIN{RS="";FS="\n"} {n="";f="";for(i=1;i<=NF;i++){if($i~/^Package: /)n=substr($i,10);if($i~/^Filename: /)f=substr($i,11)} if(n==p){print f;exit}}' Packages; }
+          fetch_pkg() {
+            F=$(pkg_file "$1"); test -n "$F"
+            curl -fsSL "$BASE/$F" -o "$1.deb"
+            mkdir -p "x-$1"; (cd "x-$1" && ar x "../$1.deb" && tar -xf data.tar.*)
+          }
+          fetch_pkg proot
+          fetch_pkg libtalloc
+          PROOT=$(find x-proot -type f -name proot | head -n 1)
+          LOADER=$(find x-proot -type f -path '*libexec/proot/loader' | head -n 1)
+          TAL=$(find x-libtalloc -type f -name 'libtalloc.so*' | head -n 1)
+          test -n "$PROOT" && test -n "$LOADER" && test -n "$TAL"
+          sudo apt-get install -y patchelf >/dev/null
+          cp "$PROOT" ../proot-out/libproot.so
+          cp "$LOADER" ../proot-out/libproot_loader.so
+          cp "$TAL" ../proot-out/libtalloc.so
+          echo "NEEDED of proot:"; readelf -d ../proot-out/libproot.so | grep NEEDED || true
+          patchelf --replace-needed libtalloc.so.2 libtalloc.so ../proot-out/libproot.so
+          patchelf --remove-rpath ../proot-out/libproot.so || true
+          if readelf -d ../proot-out/libproot.so | grep -q 'libandroid-support'; then
+            fetch_pkg libandroid-support
+            AS=$(find x-libandroid-support -type f -name 'libandroid-support.so*' | head -n 1)
+            test -n "$AS"; cp "$AS" ../proot-out/libandroid-support.so
+            patchelf --replace-needed libandroid-support.so libandroid-support.so ../proot-out/libproot.so
+          fi
+          chmod +x ../proot-out/*.so
+          ls -la ../proot-out
       - name: Generate Android platform and apply settings
         run: |
           flutter create --platforms=android --project-name ai_chat --org com.aichat .
@@ -67,6 +101,11 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="AI Chat"|' $M
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cp llama-out/*.so android/app/src/main/jniLibs/arm64-v8a/
+          if [ -f proot-out/libproot.so ]; then
+            cp proot-out/*.so android/app/src/main/jniLibs/arm64-v8a/
+            # proot needs targetSdk 28 so apps may execute files from their own storage
+            sed -i 's|targetSdk = flutter.targetSdkVersion|targetSdk = 28|; s|targetSdkVersion flutter.targetSdkVersion|targetSdkVersion 28|' android/app/build.gradle.kts android/app/build.gradle 2>/dev/null || true
+          fi
           if [ -f android/app/build.gradle ]; then
             printf '\nandroid {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle
           else
