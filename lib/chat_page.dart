@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 import 'agent_page.dart';
+import 'tools.dart';
 import 'data.dart';
 import 'pdf_maker.dart';
 import 'settings_page.dart';
@@ -118,6 +119,23 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  Future<bool> _confirmTool(String msg) async {
+    if (!mounted) return false;
+    final r = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: const Text('تأكيد إجراء'),
+        content: SingleChildScrollView(child: Text(msg)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رفض')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('سماح')),
+        ],
+      ),
+    );
+    return r ?? false;
+  }
+
   void _openSettings() {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsPage(st)));
   }
@@ -156,7 +174,9 @@ class _ChatPageState extends State<ChatPage> {
     });
     _scrollDown();
     final history = chat.msgs.sublist(0, chat.msgs.length - 1);
-    _sub = chatStream(st.cfg, history, onNotice: _snack, withPdf: true).listen(
+    _sub = chatWithTools(st.cfg, history,
+            onNotice: _snack, withPdf: true, confirm: _confirmTool)
+        .listen(
       (d) {
         reply.content += d;
         _dirty = true;

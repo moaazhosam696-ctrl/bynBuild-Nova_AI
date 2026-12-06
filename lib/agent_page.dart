@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'data.dart';
 import 'linux.dart';
+import 'plugins.dart';
+import 'tools.dart';
 
 class AgentResult {
   final String text;
@@ -156,6 +158,7 @@ Future<String> chatOnce(Cfg c, List<Msg> history, {required String system}) asyn
     system: system,
     sttModel: c.sttModel,
     local: c.local,
+    eco: c.eco,
     temp: 0.2,
     keys: c.keys,
     keyIdx: c.keyIdx,
@@ -480,6 +483,11 @@ class _AgentPageState extends State<AgentPage> {
           await Future<void>.delayed(Duration(seconds: s));
           return 'تم الانتظار.';
         }
+      case 'api':
+      case 'call':
+      case 'call_status':
+      case 'dial':
+        return runTool(a, _confirm, _addLog);
       case 'shell':
         {
           if (!_linux) return 'خطأ: بيئة لينكس غير متوفرة على هذا الجهاز. استخدم إجراءات الويب فقط.';
@@ -523,7 +531,9 @@ class _AgentPageState extends State<AgentPage> {
       final cfg = widget.st.cfg;
       final userSys = cfg.system.trim();
       _linux = await LinuxEnv.available();
-      final sys = '$_sys${_linux ? _linuxSys : ''}\n\nمهمة المستخدم:\n${widget.task}'
+      await Plugins.i.load();
+      final pls = Plugins.i.active;
+      final sys = '$_sys${_linux ? _linuxSys : ''}${pls.isEmpty ? '' : toolsDoc(pls)}\n\nمهمة المستخدم:\n${widget.task}'
           '${widget.context.isEmpty ? '' : '\n\nسياق المحادثة السابق:\n${widget.context}'}'
           '${userSys.isEmpty ? '' : '\n\nتعليمات عامة من المستخدم:\n$userSys'}';
       final conv = <Msg>[];
@@ -575,7 +585,7 @@ class _AgentPageState extends State<AgentPage> {
           note = 'أنهى المستخدم تدخّله.${r.isEmpty ? '' : ' ردّه: $r'}';
           continue;
         }
-        final sig = '$act|${a['id']}|${a['url']}|${a['text']}|${a['value']}|${a['dir']}|${a['cmd']}';
+        final sig = '$act|${a['id']}|${a['url']}|${a['text']}|${a['value']}|${a['dir']}|${a['cmd']}|${a['plugin']}|${a['method']}|${a['path']}|${a['body']}';
         rep = sig == lastSig ? rep + 1 : 0;
         lastSig = sig;
         if (rep >= 4) {

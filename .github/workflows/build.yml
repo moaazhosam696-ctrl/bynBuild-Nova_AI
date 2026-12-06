@@ -42,11 +42,17 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
               -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=ON \
               -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH="$ARCH"
-            cmake --build "lbuild-$NAME" --config Release --target llama-server -j"$(nproc)"
+            cmake --build "lbuild-$NAME" --config Release --target llama-server llama-quantize -j"$(nproc)"
             BIN=$(find "lbuild-$NAME" -type f -name llama-server | head -n 1)
             test -n "$BIN" || { echo "llama-server ($NAME) not built"; exit 1; }
             "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN" || true
             cp "$BIN" "llama-out/$OUT"
+            if [ "$NAME" = base ]; then
+              QB=$(find "lbuild-$NAME" -type f -name llama-quantize | head -n 1)
+              test -n "$QB" || { echo "llama-quantize not built"; exit 1; }
+              "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$QB" || true
+              cp "$QB" llama-out/libllama_quantize.so
+            fi
           }
           # Baseline: runs on every arm64 phone (no dotprod needed)
           build_variant base armv8-a libllama_server.so

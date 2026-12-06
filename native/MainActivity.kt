@@ -95,6 +95,13 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "nativeDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    "dial" -> {
+                        val n = call.argument<String>("number") ?: ""
+                        val i = Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", n, null))
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(i)
+                        result.success(true)
+                    }
                     "saveDownload" -> {
                         val path = call.argument<String>("path")
                         val name = call.argument<String>("name")

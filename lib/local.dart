@@ -41,6 +41,7 @@ String fmtSize(int b) {
 class LocalRt {
   static Process? _p;
   static String? _loaded;
+  static int _loadedEco = 0;
   static String _log = '';
   static Future<void>? _starting;
 
@@ -62,7 +63,10 @@ class LocalRt {
 
   static String nameOf(File f) => f.path.split('/').last;
 
-  static bool isRunning(String file) => _p != null && _loaded == file;
+  static bool loadedIs(String file) => _p != null && _loaded == file;
+
+  static bool isRunning(String file, int eco) =>
+      _p != null && _loaded == file && _loadedEco == eco;
 
   /// هل يدعم المعالج تعليمات dotprod؟ (وإلا يحدث SIGILL عند أول عملية حسابية)
   static Future<bool> _hasDotprod() async {
@@ -101,10 +105,10 @@ class LocalRt {
     }
   }
 
-  static Future<void> ensure(String file) {
+  static Future<void> ensure(String file, int eco) {
     final s = _starting;
-    if (s != null) return s.then((_) => ensure(file));
-    final f = _start(file);
+    if (s != null) return s.then((_) => ensure(file, eco));
+    final f = _start(file, eco);
     _starting = f;
     return f.whenComplete(() => _starting = null);
   }
@@ -120,8 +124,8 @@ class LocalRt {
     return Process.start(bin, args);
   }
 
-  static Future<void> _start(String file) async {
-    if (_p != null && _loaded == file && await _healthy()) return;
+  static Future<void> _start(String file, int eco) async {
+    if (isRunning(file, eco) && await _healthy()) return;
     await stop();
     final path = '${(await dir()).path}/$file';
     if (!File(path).existsSync()) {
@@ -130,18 +134,23 @@ class LocalRt {
     final bin = await _bin();
     final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 4);
     _log = '';
+    // وضع التوفير: سياق أصغر، دفعات أصغر، وضغط ذاكرة السياق (KV cache).
+    final ecoArgs = switch (eco) {
+      1 => ['-c', '2048', '-b', '256', '-ub', '128', '-fa', '-ctk', 'q8_0', '-ctv', 'q8_0', '--no-warmup'],
+      2 => ['-c', '1024', '-b', '128', '-ub', '64', '-fa', '-ctk', 'q4_0', '-ctv', 'q4_0', '--no-warmup'],
+      _ => ['-c', '4096', '-b', '256', '-ub', '256'],
+    };
     final p = await _spawn(bin, [
       '-m', path,
       '--host', '127.0.0.1',
       '--port', '$localPort',
-      '-c', '4096',
       '-t', '$threads',
       '-np', '1',
-      '-b', '256',
-      '-ub', '256',
+      ...ecoArgs,
     ]);
     _p = p;
     _loaded = file;
+    _loadedEco = eco;
     var exited = false;
     void sink(List<int> d) {
       _log += const Utf8Decoder(allowMalformed: true).convert(d);
@@ -175,6 +184,14 @@ class LocalRt {
     }
     await stop();
     throw ApiError('انتهت مهلة تحميل النموذج في الذاكرة.');
+  }
+
+  static Future<String> binDir() async {
+    try {
+      return await _ch.invokeMethod<String>('nativeDir') ?? '';
+    } catch (_) {
+      return '';
+    }
   }
 
   static Future<void> stop() async {
@@ -279,6 +296,92 @@ class Downloader extends ChangeNotifier {
   }
 }
 
+/// ضغط نموذج مثبّت إلى تكميم أقل (يوفّر ذاكرة ومساحة على حساب بعض الجودة).
+class Compressor extends ChangeNotifier {
+  static final i = Compressor._();
+  Compressor._();
+  String? file; // النموذج قيد الضغط
+  double progress = 0;
+  String? error;
+  Process? _p;
+  bool _cancel = false;
+
+  bool get busy => file != null;
+
+  void cancel() {
+    _cancel = true;
+    _p?.kill();
+  }
+
+  /// يرجع اسم الملف الناتج، أو null عند الإلغاء/الفشل (والخطأ في [error]).
+  Future<String?> start(String src, String type) async {
+    if (busy) return null;
+    file = src;
+    progress = 0;
+    error = null;
+    _cancel = false;
+    notifyListeners();
+    String? result;
+    try {
+      await LocalRt.stop();
+      final d = await LocalRt.dir();
+      final nd = await LocalRt.binDir();
+      final bin = File('$nd/libllama_quantize.so');
+      if (nd.isEmpty || !await bin.exists()) {
+        throw ApiError('أداة الضغط غير متوفرة على هذا الجهاز.');
+      }
+      final base = src.replaceAll(RegExp(r'\.gguf$', caseSensitive: false), '');
+      final outName = '$base-$type.gguf';
+      final out = File('${d.path}/$outName');
+      if (await out.exists()) throw ApiError('يوجد نموذج مضغوط بالاسم نفسه مسبقًا.');
+      final tmp = File('${out.path}.part');
+      if (await tmp.exists()) await tmp.delete();
+      final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 6);
+      final p = await Process.start(
+          bin.path, ['--allow-requantize', '${d.path}/$src', tmp.path, type, '$threads']);
+      _p = p;
+      var log = '';
+      final re = RegExp(r'\[\s*(\d+)/\s*(\d+)\]');
+      void onData(List<int> b) {
+        final t = const Utf8Decoder(allowMalformed: true).convert(b);
+        log += t;
+        if (log.length > 3000) log = log.substring(log.length - 3000);
+        final m = re.allMatches(t).lastOrNull;
+        if (m != null) {
+          final a = int.parse(m.group(1)!), n = int.parse(m.group(2)!);
+          if (n > 0) {
+            progress = a / n;
+            notifyListeners();
+          }
+        }
+      }
+
+      p.stdout.listen(onData, onError: (_) {});
+      p.stderr.listen(onData, onError: (_) {});
+      final code = await p.exitCode;
+      _p = null;
+      if (_cancel) {
+        if (await tmp.exists()) await tmp.delete();
+        return null;
+      }
+      if (code != 0 || !await tmp.exists() || await tmp.length() < 1 << 20) {
+        if (await tmp.exists()) await tmp.delete();
+        final tail = log.trim().split('\n').reversed.take(3).toList().reversed.join('\n');
+        throw ApiError('فشل ضغط النموذج (قد تكون المساحة أو الذاكرة غير كافية).\n$tail');
+      }
+      await tmp.rename(out.path);
+      result = outName;
+    } catch (e) {
+      error = e is ApiError ? e.msg : 'خطأ: $e';
+    } finally {
+      file = null;
+      _p = null;
+      notifyListeners();
+    }
+    return result;
+  }
+}
+
 String _fileFromUrl(String url) {
   final u = Uri.tryParse(url.trim());
   if (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.pathSegments.isEmpty) {
@@ -297,6 +400,7 @@ class LocalPage extends StatefulWidget {
 
 class _LocalPageState extends State<LocalPage> {
   final _dl = Downloader.i;
+  final _cp = Compressor.i;
   final _url = TextEditingController();
   List<File> _files = [];
   bool _importing = false;
@@ -305,12 +409,14 @@ class _LocalPageState extends State<LocalPage> {
   void initState() {
     super.initState();
     _dl.addListener(_onDl);
+    _cp.addListener(_onDl);
     _refresh();
   }
 
   @override
   void dispose() {
     _dl.removeListener(_onDl);
+    _cp.removeListener(_onDl);
     _url.dispose();
     super.dispose();
   }
@@ -346,11 +452,49 @@ class _LocalPageState extends State<LocalPage> {
       ),
     );
     if (ok != true) return;
-    if (LocalRt.isRunning(n)) await LocalRt.stop();
+    if (LocalRt.loadedIs(n)) await LocalRt.stop();
     await f.delete();
     if (n == widget.selected && mounted) {
       Navigator.pop(context, '');
       return;
+    }
+    _refresh();
+  }
+
+  Future<void> _compress(File f) async {
+    if (_cp.busy) {
+      _snack('هناك عملية ضغط جارية.');
+      return;
+    }
+    final t = await showModalBottomSheet<String>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(
+            title: Text('ضغط النموذج لتوفير الذاكرة'),
+            subtitle: Text(
+                'يُنشئ نسخة أصغر بجانب الأصلية. كلما صغر الحجم قلّت الجودة، ويستغرق الضغط عدة دقائق وقد يحتاج مساحة تخزين مساوية للحجم الأصلي.'),
+          ),
+          ListTile(
+            title: const Text('Q3_K_S — أصغر بنحو 25%'),
+            subtitle: const Text('جودة مقبولة'),
+            onTap: () => Navigator.pop(context, 'Q3_K_S'),
+          ),
+          ListTile(
+            title: const Text('Q2_K — أصغر بنحو 40%'),
+            subtitle: const Text('جودة أقل بوضوح، للحالات القصوى'),
+            onTap: () => Navigator.pop(context, 'Q2_K'),
+          ),
+        ]),
+      ),
+    );
+    if (t == null) return;
+    final r = await _cp.start(LocalRt.nameOf(f), t);
+    if (!mounted) return;
+    if (r != null) {
+      _snack('تم إنشاء: $r');
+    } else if (_cp.error != null) {
+      _snack(_cp.error!);
     }
     _refresh();
   }
@@ -446,9 +590,31 @@ class _LocalPageState extends State<LocalPage> {
                 title: Text(LocalRt.nameOf(f), textDirection: TextDirection.ltr),
                 subtitle: Text(fmtSize(f.lengthSync())),
                 onTap: () => Navigator.pop(context, LocalRt.nameOf(f)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: 'ضغط',
+                    icon: const Icon(Icons.compress_rounded),
+                    onPressed: () => _compress(f),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _delete(f),
+                  ),
+                ]),
+              ),
+            ),
+          if (_cp.busy)
+            Card(
+              child: ListTile(
+                title: Text('جارٍ ضغط ${_cp.file}', textDirection: TextDirection.ltr),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: LinearProgressIndicator(value: _cp.progress > 0 ? _cp.progress : null),
+                ),
                 trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _delete(f),
+                  tooltip: 'إيقاف',
+                  icon: const Icon(Icons.close),
+                  onPressed: _cp.cancel,
                 ),
               ),
             ),

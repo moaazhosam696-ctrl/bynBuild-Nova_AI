@@ -73,6 +73,7 @@ class Chat {
 
 class Cfg {
   String baseUrl, model, system, sttModel, local;
+  int eco;
   double temp;
   List<String> keys;
   int keyIdx;
@@ -82,6 +83,7 @@ class Cfg {
     this.system = '',
     this.sttModel = '',
     this.local = '',
+    this.eco = 0,
     this.temp = 0.7,
     List<String>? keys,
     this.keyIdx = 0,
@@ -110,6 +112,7 @@ class Cfg {
         'system': system,
         'sttModel': sttModel,
         'local': local,
+        'eco': eco,
         'temp': temp,
       };
   factory Cfg.fromJson(Map<String, dynamic> j) {
@@ -126,6 +129,7 @@ class Cfg {
       system: (j['system'] as String?) ?? '',
       sttModel: (j['sttModel'] as String?) ?? '',
       local: (j['local'] as String?) ?? '',
+      eco: ((j['eco'] as int?) ?? 0).clamp(0, 2),
       temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
       keys: ks,
       keyIdx: (j['keyIdx'] as int?) ?? 0,
@@ -138,8 +142,20 @@ const presets = <String, String>{
   'OpenAI': 'https://api.openai.com/v1',
   'Groq': 'https://api.groq.com/openai/v1',
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
+  'Cerebras': 'https://api.cerebras.ai/v1',
   'Numes': 'https://api.numes.ai/api/v1',
   'Ollama': 'http://localhost:11434/v1',
+};
+
+/// وسم كل مزوّد: مجاني / مدفوع، مع ملاحظة قصيرة.
+const presetInfo = <String, List<String>>{
+  'OpenRouter': ['🆓', 'مجاني مع النماذج المنتهية بـ :free (بحدود يومية). من زر القائمة اختر "المجانية فقط".'],
+  'OpenAI': ['💲', 'مدفوع: يلزم رصيد في حسابك.'],
+  'Groq': ['🆓', 'طبقة مجانية بحدود طلبات. المفتاح مجاني من console.groq.com.'],
+  'Gemini': ['🆓', 'طبقة مجانية بحدود طلبات. المفتاح من Google AI Studio.'],
+  'Cerebras': ['🆓', 'طبقة مجانية بحدود يومية. المفتاح من cloud.cerebras.ai.'],
+  'Numes': ['❔', 'غير معروف: راجع أسعار الخدمة قبل الاستخدام.'],
+  'Ollama': ['🆓', 'مجاني بالكامل: يعمل على جهازك أو شبكتك المحلية.'],
 };
 
 TextDirection dirOf(String s) {
@@ -513,10 +529,10 @@ Stream<String> chatStream(
   try {
     final msgs = await _build(c, history, withPdf: withPdf);
     if (c.isLocal) {
-      if (!LocalRt.isRunning(c.local)) {
+      if (!LocalRt.isRunning(c.local, c.eco)) {
         onNotice?.call('جارٍ تحميل النموذج في الذاكرة… قد يستغرق ذلك دقيقة.');
       }
-      await LocalRt.ensure(c.local);
+      await LocalRt.ensure(c.local, c.eco);
     }
     final wait = c.isLocal ? const Duration(minutes: 10) : const Duration(seconds: 90);
     final tried = <int>{};
@@ -534,7 +550,7 @@ Stream<String> chatStream(
             // النماذج المحلية الصغيرة قد تدخل في تكرار لا ينتهي فتجمّد الواجهة
             if (c.isLocal) 'max_tokens': 1024,
             if (c.isLocal) 'repeat_penalty': 1.15,
-            if (c.isLocal) 'top_k': 40,
+            if (c.isLocal) 'top_k': c.eco > 0 ? 20 : 40,
             if (c.isLocal) 'top_p': 0.9,
           });
         final res = await client.send(req).timeout(wait);

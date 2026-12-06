@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'auth.dart';
 import 'data.dart';
 import 'local.dart';
+import 'plugins.dart';
 import 'update.dart';
 import 'wa_section.dart';
 
@@ -18,6 +19,7 @@ class _SettingsPageState extends State<SettingsPage> {
   List<String> _keys = [];
   int _active = 0;
   String _local = '';
+  int _eco = 0;
   bool _signing = false;
   bool _hide = true;
   bool _loading = false;
@@ -38,6 +40,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _keys = List<String>.from(c.keys);
     _active = c.keyIdx;
     _local = c.local;
+    _eco = c.eco;
     currentVersion().then((v) {
       if (mounted) setState(() => _ver = v);
     });
@@ -65,6 +68,7 @@ class _SettingsPageState extends State<SettingsPage> {
       system: _sys.text.trim(),
       sttModel: _stt.text.trim(),
       local: _local,
+      eco: _eco,
       temp: _temp,
     );
   }
@@ -111,6 +115,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _keys = List<String>.from(c.keys);
       _active = c.keyIdx;
       _local = c.local;
+      _eco = c.eco;
       _key.clear();
     });
   }
@@ -249,10 +254,51 @@ class _SettingsPageState extends State<SettingsPage> {
     Navigator.pop(context);
   }
 
+  String _providerNote() {
+    if (_local.isNotEmpty) return '🆓 مجاني بالكامل: النموذج يعمل على جهازك بلا إنترنت.';
+    final u = _url.text.trim();
+    for (final e in presets.entries) {
+      if (e.value == u) {
+        final i = presetInfo[e.key];
+        if (i != null) return '${i[0]} ${i[1]}';
+      }
+    }
+    return 'مزوّد مخصّص: راجع أسعاره بنفسك.';
+  }
+
   Future<void> _openLocal() async {
     final r = await Navigator.of(context)
         .push<String>(MaterialPageRoute(builder: (_) => LocalPage(_local)));
     if (r != null && mounted) setState(() => _local = r);
+  }
+
+  Widget _ecoSection() {
+    const info = [
+      'أداء كامل: سياق 4096، أعلى استهلاك للذاكرة.',
+      'توفير: سياق 2048 وضغط ذاكرة السياق (Q8)، يوفّر ذاكرة بجودة شبه ثابتة.',
+      'أقصى توفير: سياق 1024 وضغط ذاكرة السياق (Q4) ودفعات صغيرة، لتشغيل نماذج أكبر على أجهزة ضعيفة (أبطأ وذاكرة محادثة أقصر).',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('وضع الذاكرة', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('عادي')),
+              ButtonSegment(value: 1, label: Text('توفير')),
+              ButtonSegment(value: 2, label: Text('أقصى')),
+            ],
+            selected: {_eco},
+            onSelectionChanged: (s) => setState(() => _eco = s.first),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(info[_eco], style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ],
+    );
   }
 
   Widget _localCard() => Card(
@@ -280,18 +326,37 @@ class _SettingsPageState extends State<SettingsPage> {
         _snack('لا توجد نماذج متاحة.');
         return;
       }
+      final hasFree = list.any((e) => e.endsWith(':free'));
+      var freeOnly = hasFree && _url.text.contains('openrouter');
       final picked = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .6),
-          child: ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (_, i) => ListTile(
-              title: Text(list[i], textDirection: TextDirection.ltr),
-              onTap: () => Navigator.pop(context, list[i]),
-            ),
-          ),
+        builder: (_) => StatefulBuilder(
+          builder: (ctx, set) {
+            final shown = freeOnly ? list.where((e) => e.endsWith(':free')).toList() : list;
+            return SizedBox(
+              height: MediaQuery.of(context).size.height * .6,
+              child: Column(
+                children: [
+                  if (hasFree)
+                    SwitchListTile(
+                      title: const Text('🆓 المجانية فقط (:free)'),
+                      value: freeOnly,
+                      onChanged: (v) => set(() => freeOnly = v),
+                    ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: shown.length,
+                      itemBuilder: (_, i) => ListTile(
+                        title: Text(shown[i], textDirection: TextDirection.ltr),
+                        onTap: () => Navigator.pop(context, shown[i]),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       );
       if (picked != null) setState(() => _model.text = picked);
@@ -341,7 +406,7 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               for (final e in presets.entries)
                 ChoiceChip(
-                  label: Text(e.key),
+                  label: Text('${presetInfo[e.key]?[0] ?? ''} ${e.key}'.trim()),
                   selected: _local.isEmpty && _url.text.trim() == e.value,
                   onSelected: (_) => setState(() {
                     _url.text = e.value;
@@ -350,12 +415,15 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ChoiceChip(
                 avatar: const Icon(Icons.phone_android_rounded, size: 18),
-                label: const Text('محلي'),
+                label: const Text('🆓 محلي'),
                 selected: _local.isNotEmpty,
                 onSelected: (_) => _openLocal(),
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Text(_providerNote(),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           if (_local.isEmpty) ...[
           const SizedBox(height: 16),
           TextField(
@@ -411,6 +479,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ] else ...[
             const SizedBox(height: 16),
             _localCard(),
+            const SizedBox(height: 12),
+            _ecoSection(),
           ],
           const SizedBox(height: 16),
           TextField(
@@ -437,6 +507,15 @@ class _SettingsPageState extends State<SettingsPage> {
           FilledButton(onPressed: _save, child: const Text('حفظ')),
           const SizedBox(height: 24),
           const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.extension_rounded),
+            title: const Text('الإضافات (Plugins)'),
+            subtitle: const Text('ربط GitHub والاستضافات ليستخدمها الوكيل'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const PluginsPage())),
+          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('التحديثات'),
