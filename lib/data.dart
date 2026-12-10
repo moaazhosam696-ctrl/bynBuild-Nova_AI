@@ -72,7 +72,7 @@ class Chat {
 }
 
 class Cfg {
-  String baseUrl, model, system, sttModel, local;
+  String baseUrl, model, system, sttModel, local, vision;
   int eco;
   double temp;
   List<String> keys;
@@ -83,6 +83,7 @@ class Cfg {
     this.system = '',
     this.sttModel = '',
     this.local = '',
+    this.vision = '',
     this.eco = 0,
     this.temp = 0.7,
     List<String>? keys,
@@ -112,6 +113,7 @@ class Cfg {
         'system': system,
         'sttModel': sttModel,
         'local': local,
+        'vision': vision,
         'eco': eco,
         'temp': temp,
       };
@@ -129,6 +131,7 @@ class Cfg {
       system: (j['system'] as String?) ?? '',
       sttModel: (j['sttModel'] as String?) ?? '',
       local: (j['local'] as String?) ?? '',
+      vision: (j['vision'] as String?) ?? '',
       eco: ((j['eco'] as int?) ?? 0).clamp(0, 2),
       temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
       keys: ks,
@@ -434,9 +437,11 @@ String _zipText(Uint8List bytes) {
 
 Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
     {bool withPdf = false}) async {
+  final hasImg = _hasImage(history);
   final sys = [
     if (c.system.trim().isNotEmpty) c.system.trim(),
     if (withPdf) pdfHint,
+    if (hasImg) imageHint,
   ].join('\n\n');
   final out = <Map<String, dynamic>>[
     if (sys.isNotEmpty) {'role': 'system', 'content': sys},
@@ -449,6 +454,9 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
     }
     final parts = <Map<String, dynamic>>[];
     var text = m.content;
+    if (text.trim().isEmpty && m.atts.any((a) => a.kind == 'image')) {
+      text = 'اقرأ الصورة وأجب عن الأسئلة الموجودة فيها.';
+    }
     for (final a in m.atts) {
       final f = File(a.path);
       if (!await f.exists()) {
@@ -456,7 +464,9 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
         continue;
       }
       if (c.isLocal && (a.kind == 'image' || a.kind == 'audio')) {
-        throw ApiError('النماذج المحلية نصية فقط، لا تدعم الصور أو الصوت.');
+        throw ApiError(a.kind == 'image'
+            ? 'النماذج المحلية نصية فقط. لقراءة الصور حدّد "نموذج قراءة الصور" في الإعدادات (مثل gemini-2.0-flash).'
+            : 'النماذج المحلية نصية فقط، لا تدعم الصوت.');
       }
       if (a.kind == 'image') {
         final mime = switch (a.ext) {
@@ -519,7 +529,42 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
 bool _rotatable(int? code) =>
     code == 429 || code == 402 || code == 401 || code == 403;
 
+const imageHint =
+    'عند وجود صور: اقرأ كل نصوصها بدقة (بما فيها العربية والمعادلات والجداول والأرقام)، ثم أجب عن كل الأسئلة الموجودة فيها بالترتيب مع شرح مختصر لكل إجابة. '
+    'في أسئلة الاختيار من متعدد اذكر الخيار الصحيح ثم سبب اختياره. إن كان جزء من الصورة غير واضح فاذكر ذلك صراحةً بدل التخمين. '
+    'إن لم تكن في الصورة أسئلة فلخّص محتواها ثم أجب عن سؤال المستخدم إن وُجد.';
+
+bool _hasImage(List<Msg> h) =>
+    h.any((m) => m.role != 'assistant' && m.atts.any((a) => a.kind == 'image'));
+
+/// عند وجود صور: يُستخدم "نموذج قراءة الصور" (إن حُدِّد) حتى لو كان النموذج الأساسي نصيًا أو محليًا.
 Stream<String> chatStream(
+  Cfg c,
+  List<Msg> history, {
+  void Function(String)? onNotice,
+  bool withPdf = false,
+}) async* {
+  if (c.vision.trim().isNotEmpty && c.baseUrl.trim().isNotEmpty && _hasImage(history)) {
+    final v = Cfg(
+      baseUrl: c.baseUrl,
+      model: c.vision.trim(),
+      system: c.system,
+      sttModel: c.sttModel,
+      temp: c.temp,
+      keys: c.keys,
+      keyIdx: c.keyIdx,
+    );
+    try {
+      yield* _chatStreamRaw(v, history, onNotice: onNotice, withPdf: withPdf);
+    } finally {
+      c.keyIdx = v.keyIdx;
+    }
+    return;
+  }
+  yield* _chatStreamRaw(c, history, onNotice: onNotice, withPdf: withPdf);
+}
+
+Stream<String> _chatStreamRaw(
   Cfg c,
   List<Msg> history, {
   void Function(String)? onNotice,

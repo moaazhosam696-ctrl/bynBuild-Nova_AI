@@ -14,7 +14,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final TextEditingController _url, _key, _model, _sys, _stt;
+  late final TextEditingController _url, _key, _model, _sys, _stt, _vision;
   late double _temp;
   List<String> _keys = [];
   int _active = 0;
@@ -36,6 +36,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _model = TextEditingController(text: c.model);
     _sys = TextEditingController(text: c.system);
     _stt = TextEditingController(text: c.sttModel);
+    _vision = TextEditingController(text: c.vision);
     _temp = c.temp;
     _keys = List<String>.from(c.keys);
     _active = c.keyIdx;
@@ -53,6 +54,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _model.dispose();
     _sys.dispose();
     _stt.dispose();
+    _vision.dispose();
     super.dispose();
   }
 
@@ -67,6 +69,7 @@ class _SettingsPageState extends State<SettingsPage> {
       model: _model.text.trim(),
       system: _sys.text.trim(),
       sttModel: _stt.text.trim(),
+      vision: _vision.text.trim(),
       local: _local,
       eco: _eco,
       temp: _temp,
@@ -111,6 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _model.text = c.model;
       _sys.text = c.system;
       _stt.text = c.sttModel;
+      _vision.text = c.vision;
       _temp = c.temp;
       _keys = List<String>.from(c.keys);
       _active = c.keyIdx;
@@ -482,6 +486,19 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 12),
             _ecoSection(),
           ],
+          const SizedBox(height: 16),
+          TextField(
+            controller: _vision,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'نموذج قراءة الصور (اختياري)',
+              helperText:
+                  'نموذج يدعم الرؤية من المزوّد السحابي المحفوظ أعلاه، مثل gemini-2.0-flash (طبقة مجانية). يُستخدم تلقائيًا عند إرسال صور، حتى لو كان النموذج الأساسي محليًا أو نصيًا.',
+              helperMaxLines: 4,
+              border: OutlineInputBorder(),
+            ),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _sys,

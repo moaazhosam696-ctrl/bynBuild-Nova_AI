@@ -421,8 +421,8 @@ class _ChatPageState extends State<ChatPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final o in const [
-              ['camera', 'التقاط صورة', Icons.photo_camera_outlined],
-              ['gallery', 'صورة من المعرض', Icons.image_outlined],
+              ['camera', 'تصوير سؤال (قراءة وإجابة)', Icons.photo_camera_outlined],
+              ['gallery', 'صورة من المعرض (قراءة وإجابة)', Icons.image_outlined],
               ['text', 'ملف نصي أو برمجي', Icons.description_outlined],
               ['doc', 'PDF أو ZIP أو RAR', Icons.folder_zip_outlined],
               ['audio', 'ملف صوتي', Icons.audiotrack_outlined],

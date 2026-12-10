@@ -229,6 +229,7 @@ Stream<String> chatWithTools(
     system: '${c.system.trim()}$_chatHead${toolsDoc(pls)}',
     sttModel: c.sttModel,
     local: c.local,
+    vision: c.vision,
     eco: c.eco,
     temp: c.temp,
     keys: c.keys,
