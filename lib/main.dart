@@ -5,11 +5,13 @@ import 'data.dart';
 import 'intro_page.dart';
 import 'local.dart';
 import 'login_page.dart';
+import 'themes.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final st = AppState();
   await st.load();
+  await ThemeController.i.load();
   runApp(App(st));
 }
 
@@ -83,7 +85,10 @@ const _darkScheme = ColorScheme(
 );
 
 ThemeData _theme(Brightness b) {
-  final cs = b == Brightness.dark ? _darkScheme : _lightScheme;
+  final tc = ThemeController.i;
+  final cs = tc.id == 'default'
+      ? (b == Brightness.dark ? _darkScheme : _lightScheme)
+      : tc.seeded(tc.def, b);
   final r16 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
   OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -174,6 +179,13 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final st = widget.st;
+    return ListenableBuilder(
+      listenable: ThemeController.i,
+      builder: (_, __) => _app(st),
+    );
+  }
+
+  Widget _app(AppState st) {
     return MaterialApp(
       title: 'AI Chat',
       debugShowCheckedModeBanner: false,
@@ -186,7 +198,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       ],
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
-      themeMode: ThemeMode.system,
+      themeMode: ThemeController.i.mode,
       home: _intro
           ? IntroPage(onDone: () => setState(() => _intro = false))
           : ListenableBuilder(

@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'data.dart';
 
-/// بيئة لينكس (Alpine) داخل التطبيق عبر proot. يستخدمها الوكيل وصفحة الطرفية (linux_page.dart).
+/// بيئة لينكس (Alpine) داخل التطبيق عبر proot. يستخدمها الوكيل.
 /// الملفات الثنائية (libproot.so …) تُضاف أثناء البناء؛ إن غابت تُعتبر الميزة غير متوفرة.
 class LinuxEnv {
   static const _ch = MethodChannel('wa');

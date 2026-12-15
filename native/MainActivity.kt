@@ -10,6 +10,9 @@ import android.os.Environment
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,6 +21,51 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var player: MediaPlayer? = null
+    private var tts: TextToSpeech? = null
+
+    // نطق جملة بصوت الجهاز العربي؛ يُرجع false إن لم يتوفر صوت عربي.
+    private fun speakArabic(text: String, result: MethodChannel.Result) {
+        var replied = false
+        fun reply(v: Boolean) {
+            if (!replied) {
+                replied = true
+                runOnUiThread { result.success(v) }
+            }
+        }
+        try {
+            tts?.shutdown()
+            tts = TextToSpeech(applicationContext) { status ->
+                val t = tts
+                if (status != TextToSpeech.SUCCESS || t == null) {
+                    reply(false)
+                    return@TextToSpeech
+                }
+                val ar = Locale("ar")
+                val r = t.setLanguage(ar)
+                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    reply(false)
+                    return@TextToSpeech
+                }
+                t.setSpeechRate(0.9f)
+                t.setPitch(0.85f)
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) { reply(true) }
+                    override fun onDone(id: String?) {}
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) { reply(false) }
+                })
+                val q = t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "welcome")
+                if (q != TextToSpeech.SUCCESS) reply(false)
+            }
+        } catch (e: Exception) {
+            reply(false)
+        }
+    }
+
+    override fun onDestroy() {
+        try { tts?.shutdown() } catch (_: Exception) {}
+        super.onDestroy()
+    }
 
     private fun contactsGranted(): Boolean {
         return Build.VERSION.SDK_INT < 23 ||
@@ -113,6 +161,10 @@ class MainActivity : FlutterActivity() {
                                 result.success(false)
                             }
                         }
+                    }
+                    "speak" -> {
+                        val text = call.argument<String>("text")
+                        if (text.isNullOrBlank()) result.success(false) else speakArabic(text, result)
                     }
                     "nativeDir" -> result.success(applicationInfo.nativeLibraryDir)
                     "filesAccess" -> result.success(hasAllFiles())
