@@ -28,7 +28,7 @@ class MainActivity : FlutterActivity() {
         var replied = false
         fun reply(v: Boolean) {
             if (!replied) {
-                replied = true
+                replied = false
                 runOnUiThread { result.success(v) }
             }
         }
