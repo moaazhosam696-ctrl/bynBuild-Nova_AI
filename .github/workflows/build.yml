@@ -25,7 +25,7 @@ jobs:
           cp debug.keystore ~/.android/debug.keystore
       - name: Verify pinned signing key
         run: |
-          EXPECTED="47E879D8A2AAC4B41DB3A21DDFB938E92803DE74"
+          EXPECTED="4B52E3CFBAB50B4F1604D5461E73A894E9A942F1"
           ACTUAL=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:' | sed 's/.*SHA1: //' | tr -d ':' | tr 'a-f' 'A-F')
           echo "Keystore SHA-1: $ACTUAL"
           test "$ACTUAL" = "$EXPECTED" || { echo "debug.keystore does not match the pinned key"; exit 1; }
@@ -147,7 +147,7 @@ jobs:
           APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)
           OUT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk)
           echo "$OUT"
-          echo "$OUT" | grep -qi "certificate SHA-1 digest: 47e879d8a2aac4b41db3a21ddfb938e92803de74" || { echo "APK is NOT signed with the pinned key"; exit 1; }
+          echo "$OUT" | grep -qi "certificate SHA-1 digest: 4b52e3cfbab50b4f1604d5461e73a894e9a942f1" || { echo "APK is NOT signed with the pinned key"; exit 1; }
       - run: cp build/app/outputs/flutter-apk/app-release.apk ai-chat.apk
       - uses: actions/upload-artifact@v4
         with:
