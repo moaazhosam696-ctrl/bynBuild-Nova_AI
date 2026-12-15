@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'auth.dart';
 import 'data.dart';
 import 'local.dart';
+import 'device.dart';
 import 'plugins.dart';
 import 'update.dart';
 import 'wa_section.dart';
@@ -14,7 +15,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final TextEditingController _url, _key, _model, _sys, _stt, _vision;
+  late final TextEditingController _url, _key, _model, _sys, _stt;
   late double _temp;
   List<String> _keys = [];
   int _active = 0;
@@ -36,7 +37,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _model = TextEditingController(text: c.model);
     _sys = TextEditingController(text: c.system);
     _stt = TextEditingController(text: c.sttModel);
-    _vision = TextEditingController(text: c.vision);
     _temp = c.temp;
     _keys = List<String>.from(c.keys);
     _active = c.keyIdx;
@@ -54,7 +54,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _model.dispose();
     _sys.dispose();
     _stt.dispose();
-    _vision.dispose();
     super.dispose();
   }
 
@@ -69,7 +68,6 @@ class _SettingsPageState extends State<SettingsPage> {
       model: _model.text.trim(),
       system: _sys.text.trim(),
       sttModel: _stt.text.trim(),
-      vision: _vision.text.trim(),
       local: _local,
       eco: _eco,
       temp: _temp,
@@ -114,7 +112,6 @@ class _SettingsPageState extends State<SettingsPage> {
       _model.text = c.model;
       _sys.text = c.system;
       _stt.text = c.sttModel;
-      _vision.text = c.vision;
       _temp = c.temp;
       _keys = List<String>.from(c.keys);
       _active = c.keyIdx;
@@ -488,19 +485,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
           const SizedBox(height: 16),
           TextField(
-            controller: _vision,
-            textDirection: TextDirection.ltr,
-            autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'نموذج قراءة الصور (اختياري)',
-              helperText:
-                  'نموذج يدعم الرؤية من المزوّد السحابي المحفوظ أعلاه، مثل gemini-2.0-flash (طبقة مجانية). يُستخدم تلقائيًا عند إرسال صور، حتى لو كان النموذج الأساسي محليًا أو نصيًا.',
-              helperMaxLines: 4,
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
             controller: _sys,
             minLines: 2,
             maxLines: 5,
@@ -532,6 +516,15 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const PluginsPage())),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.smartphone_rounded),
+            title: const Text('التحكم في الهاتف'),
+            subtitle: const Text('السماح للمساعد بتعديل الملفات وفتح التطبيقات (بموافقتك)'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DevicePage())),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,

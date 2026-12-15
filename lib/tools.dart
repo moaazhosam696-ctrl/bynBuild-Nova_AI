@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'data.dart';
+import 'device.dart';
 import 'plugins.dart';
 
 typedef Confirm = Future<bool> Function(String msg);
@@ -24,7 +25,7 @@ const _callDoc = r'''
 /// وصف الأدوات للنموذج (api + المكالمات إن وُجد مزوّدها).
 String toolsDoc(List<Plugin> ps) {
   final hasVoice = ps.any((p) => p.id == 'bland');
-  return '${pluginsPrompt(ps)}${hasVoice ? _callDoc : ''}';
+  return '${ps.isEmpty ? '' : pluginsPrompt(ps)}${hasVoice ? _callDoc : ''}${Device.i.enabled ? deviceDoc() : ''}';
 }
 
 Map<String, dynamic>? _jsonOf(String r) {
@@ -44,6 +45,7 @@ String _clip(String s, int n) => s.length > n ? '${s.substring(0, n)}…' : s;
 
 /// ينفّذ أداة واحدة. يطلب موافقة المستخدم لكل ما يغيّر شيئًا أو يكلّف مالًا.
 Future<String> runTool(Map<String, dynamic> a, Confirm confirm, void Function(String) log) async {
+  if (isDeviceAction('${a['action']}')) return runDeviceTool(a, confirm, log);
   switch ('${a['action']}') {
     case 'api':
       return _api(a, confirm, log);
@@ -195,7 +197,7 @@ const _chatHead = r'''
 الأدوات: يمكنك تنفيذ إجراءات حقيقية عبر التطبيق. لاستدعاء أداة اكتب في نهاية ردك (بعد جملة قصيرة تشرح ما ستفعله) كتلة واحدة بهذا الشكل بالضبط:
 [[TOOL]]{"action":"...", ...}[[/TOOL]]
 ثم توقّف فورًا؛ ستصلك النتيجة في رسالة تالية ثم تكمل. كتلة واحدة فقط في كل ردّ، ولا تستخدمها إلا عند الحاجة الفعلية لطلب المستخدم. لا تكتب نتيجة متخيَّلة قبل وصولها.
-في المحادثة لا يوجد متصفح: الأدوات المتاحة هي المذكورة أدناه فقط (api وما يتبعها).''';
+في المحادثة لا يوجد متصفح: الأدوات المتاحة هي المذكورة أدناه فقط.''';
 
 Map<String, dynamic>? _parseBlock(String s) {
   var t = s.trim().replaceAll(RegExp(r'```[a-zA-Z]*'), '');
@@ -218,8 +220,9 @@ Stream<String> chatWithTools(
   required Confirm confirm,
 }) async* {
   await Plugins.i.load();
+  await Device.i.load();
   final pls = Plugins.i.active;
-  if (pls.isEmpty) {
+  if (pls.isEmpty && !Device.i.enabled) {
     yield* chatStream(c, history, onNotice: onNotice, withPdf: withPdf);
     return;
   }
@@ -229,7 +232,6 @@ Stream<String> chatWithTools(
     system: '${c.system.trim()}$_chatHead${toolsDoc(pls)}',
     sttModel: c.sttModel,
     local: c.local,
-    vision: c.vision,
     eco: c.eco,
     temp: c.temp,
     keys: c.keys,

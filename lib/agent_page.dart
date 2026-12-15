@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'data.dart';
 import 'linux.dart';
+import 'device.dart';
 import 'plugins.dart';
 import 'tools.dart';
 
@@ -158,7 +159,6 @@ Future<String> chatOnce(Cfg c, List<Msg> history, {required String system}) asyn
     system: system,
     sttModel: c.sttModel,
     local: c.local,
-    vision: c.vision,
     eco: c.eco,
     temp: 0.2,
     keys: c.keys,
@@ -387,6 +387,7 @@ class _AgentPageState extends State<AgentPage> {
   Future<String> _exec(Map<String, dynamic> a) async {
     final act = '${a['action']}';
     final host = Uri.tryParse(_url)?.host ?? '';
+    if (isDeviceAction(act)) return runDeviceTool(a, _confirm, _addLog);
     switch (act) {
       case 'goto':
         {
@@ -533,8 +534,9 @@ class _AgentPageState extends State<AgentPage> {
       final userSys = cfg.system.trim();
       _linux = await LinuxEnv.available();
       await Plugins.i.load();
+      await Device.i.load();
       final pls = Plugins.i.active;
-      final sys = '$_sys${_linux ? _linuxSys : ''}${pls.isEmpty ? '' : toolsDoc(pls)}\n\nمهمة المستخدم:\n${widget.task}'
+      final sys = '$_sys${_linux ? _linuxSys : ''}${(pls.isEmpty && !Device.i.enabled) ? '' : toolsDoc(pls)}\n\nمهمة المستخدم:\n${widget.task}'
           '${widget.context.isEmpty ? '' : '\n\nسياق المحادثة السابق:\n${widget.context}'}'
           '${userSys.isEmpty ? '' : '\n\nتعليمات عامة من المستخدم:\n$userSys'}';
       final conv = <Msg>[];
@@ -586,7 +588,7 @@ class _AgentPageState extends State<AgentPage> {
           note = 'أنهى المستخدم تدخّله.${r.isEmpty ? '' : ' ردّه: $r'}';
           continue;
         }
-        final sig = '$act|${a['id']}|${a['url']}|${a['text']}|${a['value']}|${a['dir']}|${a['cmd']}|${a['plugin']}|${a['method']}|${a['path']}|${a['body']}';
+        final sig = '$act|${a['id']}|${a['url']}|${a['text']}|${a['value']}|${a['dir']}|${a['cmd']}|${a['plugin']}|${a['method']}|${a['path']}|${a['body']}|${a['offset']}|${a['content']}|${a['old']}|${a['from']}|${a['to']}|${a['name']}';
         rep = sig == lastSig ? rep + 1 : 0;
         lastSig = sig;
         if (rep >= 4) {

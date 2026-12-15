@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Environment
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -21,6 +22,25 @@ class MainActivity : FlutterActivity() {
     private fun contactsGranted(): Boolean {
         return Build.VERSION.SDK_INT < 23 ||
             checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasAllFiles(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            Environment.isExternalStorageManager()
+        } else {
+            Build.VERSION.SDK_INT < 23 ||
+                checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun launch(i: Intent): Boolean {
+        return try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun saveToDownloads(path: String, name: String): String {
@@ -95,6 +115,83 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "nativeDir" -> result.success(applicationInfo.nativeLibraryDir)
+                    "filesAccess" -> result.success(hasAllFiles())
+                    "requestFilesAccess" -> {
+                        if (hasAllFiles()) {
+                            result.success(true)
+                        } else {
+                            val uri = android.net.Uri.parse("package:" + packageName)
+                            val i = if (Build.VERSION.SDK_INT >= 30) {
+                                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri)
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                            }
+                            if (!launch(i)) {
+                                launch(Intent(Settings.ACTION_SETTINGS))
+                            }
+                            result.success(false)
+                        }
+                    }
+                    "extRoot" -> result.success(Environment.getExternalStorageDirectory().absolutePath)
+                    "apps" -> {
+                        val pm = packageManager
+                        val q = Intent(Intent.ACTION_MAIN)
+                        q.addCategory(Intent.CATEGORY_LAUNCHER)
+                        val list = pm.queryIntentActivities(q, 0).map { it.loadLabel(pm).toString() + "|" + it.activityInfo.packageName }
+                        result.success(list)
+                    }
+                    "openApp" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        val li = packageManager.getLaunchIntentForPackage(pkg)
+                        result.success(if (li == null) false else launch(li))
+                    }
+                    "openUrl" -> {
+                        val u = call.argument<String>("url") ?: ""
+                        result.success(launch(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))))
+                    }
+                    "alarm" -> {
+                        val i = Intent(AlarmClock.ACTION_SET_ALARM)
+                        i.putExtra(AlarmClock.EXTRA_HOUR, call.argument<Int>("hour") ?: 0)
+                        i.putExtra(AlarmClock.EXTRA_MINUTES, call.argument<Int>("minute") ?: 0)
+                        i.putExtra(AlarmClock.EXTRA_MESSAGE, call.argument<String>("label") ?: "")
+                        result.success(launch(i))
+                    }
+                    "timer" -> {
+                        val i = Intent(AlarmClock.ACTION_SET_TIMER)
+                        i.putExtra(AlarmClock.EXTRA_LENGTH, call.argument<Int>("seconds") ?: 60)
+                        i.putExtra(AlarmClock.EXTRA_MESSAGE, call.argument<String>("label") ?: "")
+                        result.success(launch(i))
+                    }
+                    "sms" -> {
+                        val n = call.argument<String>("number") ?: ""
+                        val i = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + n))
+                        i.putExtra("sms_body", call.argument<String>("body") ?: "")
+                        result.success(launch(i))
+                    }
+                    "email" -> {
+                        val to = call.argument<String>("to") ?: ""
+                        val i = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + to))
+                        i.putExtra(Intent.EXTRA_SUBJECT, call.argument<String>("subject") ?: "")
+                        i.putExtra(Intent.EXTRA_TEXT, call.argument<String>("body") ?: "")
+                        result.success(launch(i))
+                    }
+                    "settingsScreen" -> {
+                        val action = when (call.argument<String>("name") ?: "main") {
+                            "wifi" -> Settings.ACTION_WIFI_SETTINGS
+                            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                            "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                            "sound" -> Settings.ACTION_SOUND_SETTINGS
+                            "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                            "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+                            "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+                            "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+                            "date" -> Settings.ACTION_DATE_SETTINGS
+                            "language" -> Settings.ACTION_LOCALE_SETTINGS
+                            "airplane" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+                            else -> Settings.ACTION_SETTINGS
+                        }
+                        result.success(launch(Intent(action)))
+                    }
                     "dial" -> {
                         val n = call.argument<String>("number") ?: ""
                         val i = Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", n, null))

@@ -42,7 +42,9 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
               -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=ON \
               -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH="$ARCH"
-            cmake --build "lbuild-$NAME" --config Release --target llama-server llama-quantize -j"$(nproc)"
+            TGT="llama-server"
+            if [ "$NAME" = base ]; then TGT="llama-server llama-quantize"; fi
+            cmake --build "lbuild-$NAME" --config Release --target $TGT -j"$(nproc)"
             BIN=$(find "lbuild-$NAME" -type f -name llama-server | head -n 1)
             test -n "$BIN" || { echo "llama-server ($NAME) not built"; exit 1; }
             "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN" || true
@@ -103,6 +105,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|</application>|    <service android:name=".WaService" android:exported="true" android:label="AI Chat" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">\n            <intent-filter>\n                <action android:name="android.service.notification.NotificationListenerService" />\n            </intent-filter>\n        </service>\n    </application>|' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.READ_CONTACTS" />\n    <application android:usesCleartextTraffic="true"|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />\n    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />\n    <application android:requestLegacyExternalStorage="true"|' $M
           grep -q 'android:icon="@mipmap/ic_launcher"' $M || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' $M
           sed -i 's|android:label="[^"]*"|android:label="AI Chat"|' $M
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
