@@ -75,6 +75,31 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  bool _colabBusy = false;
+
+  Future<void> _connectColab() async {
+    if (widget.st.acc == null) {
+      _snack(L.t('سجّل الدخول بحساب Google أولًا (نفس حساب Colab).',
+          'Sign in with Google first (the same account used in Colab).'));
+      return;
+    }
+    setState(() => _colabBusy = true);
+    try {
+      final info = await colabConnect(t: L.t);
+      if (!mounted) return;
+      setState(() {
+        _url.text = info.url;
+        if (info.model.isNotEmpty) _model.text = info.model;
+        _local = '';
+      });
+      _snack(L.t('تم الربط مع Colab. اضغط حفظ لاعتماده.', 'Connected to Colab. Press Save to apply.'));
+    } catch (e) {
+      _snack(L.t('فشل ربط Colab: $e', 'Colab connection failed: $e'));
+    } finally {
+      if (mounted) setState(() => _colabBusy = false);
+    }
+  }
+
   void _addKey() {
     final k = _key.text.trim();
     if (k.isEmpty) return;
@@ -441,6 +466,19 @@ class _SettingsPageState extends State<SettingsPage> {
           Text(_providerNote(),
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           if (_local.isEmpty) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _colabBusy ? null : _connectColab,
+            icon: _colabBusy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.cloud_sync_outlined),
+            label: Text(L.t('ربط نموذج Google Colab', 'Connect Google Colab model')),
+          ),
+          Text(
+            L.t('شغّل دفتر Colab بنفس حساب Google المسجّل هنا، ثم اضغط الربط ليُملأ العنوان والنموذج تلقائيًا.',
+                'Run the Colab notebook with the same Google account signed in here, then tap Connect to fill the address and model automatically.'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _url,
