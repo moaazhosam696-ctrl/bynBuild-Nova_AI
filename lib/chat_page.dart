@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'agent_page.dart';
 import 'tools.dart';
 import 'data.dart';
+import 'linux_page.dart';
 import 'pdf_maker.dart';
 import 'settings_page.dart';
 import 'update.dart';
@@ -998,6 +999,16 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
             const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.terminal_rounded),
+              title: const Text('لينكس'),
+              subtitle: const Text('طرفية Alpine داخل التطبيق'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const LinuxPage()));
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.tune_rounded),
               title: const Text('الإعدادات'),

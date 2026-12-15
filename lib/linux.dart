@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'data.dart';
 
-/// بيئة لينكس (Alpine) داخل التطبيق عبر proot. تعمل للوكيل فقط.
+/// بيئة لينكس (Alpine) داخل التطبيق عبر proot. يستخدمها الوكيل وصفحة الطرفية (linux_page.dart).
 /// الملفات الثنائية (libproot.so …) تُضاف أثناء البناء؛ إن غابت تُعتبر الميزة غير متوفرة.
 class LinuxEnv {
   static const _ch = MethodChannel('wa');
@@ -102,13 +102,13 @@ class LinuxEnv {
     log('✅ تم تثبيت Alpine Linux');
   }
 
-  /// ينفّذ أمرًا داخل بيئة لينكس ويعيد (رمز الخروج + المخرجات) كنص.
-  static Future<String> run(String cmd, {int timeoutSec = 120}) async {
+  /// يشغّل أمرًا داخل بيئة لينكس ويعيد العملية لقراءة المخرجات مباشرة.
+  static Future<Process> spawn(String cmd, {String cwd = '/root'}) async {
     final nd = await _nativeDir();
     final root = await _root();
     final tmp = Directory('${(await getTemporaryDirectory()).path}/proot');
     if (!tmp.existsSync()) tmp.createSync(recursive: true);
-    final p = await Process.start(
+    return Process.start(
       '$nd/libproot.so',
       [
         '--kill-on-exit',
@@ -118,7 +118,7 @@ class LinuxEnv {
         '-b', '/dev',
         '-b', '/proc',
         '-b', '/sys',
-        '-w', '/root',
+        '-w', cwd,
         '/usr/bin/env', '-i',
         'HOME=/root',
         'USER=root',
@@ -134,6 +134,17 @@ class LinuxEnv {
         'LD_LIBRARY_PATH': '$nd:/system/lib64',
       },
     );
+  }
+
+  /// حذف نظام لينكس بالكامل (لإعادة التثبيت من الصفر).
+  static Future<void> remove() async {
+    final r = await _root();
+    if (r.existsSync()) r.deleteSync(recursive: true);
+  }
+
+  /// ينفّذ أمرًا داخل بيئة لينكس ويعيد (رمز الخروج + المخرجات) كنص.
+  static Future<String> run(String cmd, {int timeoutSec = 120}) async {
+    final p = await spawn(cmd);
     try {
       await p.stdin.close();
     } catch (_) {}
