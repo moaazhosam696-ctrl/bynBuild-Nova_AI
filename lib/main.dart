@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'chat_page.dart';
 import 'data.dart';
 import 'intro_page.dart';
+import 'l10n.dart';
 import 'local.dart';
 import 'login_page.dart';
 import 'themes.dart';
@@ -12,6 +13,7 @@ Future<void> main() async {
   final st = AppState();
   await st.load();
   await ThemeController.i.load();
+  await L.i.load();
   runApp(App(st));
 }
 
@@ -180,7 +182,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final st = widget.st;
     return ListenableBuilder(
-      listenable: ThemeController.i,
+      listenable: Listenable.merge([ThemeController.i, L.i]),
       builder: (_, __) => _app(st),
     );
   }
@@ -189,7 +191,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'AI Chat',
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
+      locale: L.i.locale,
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

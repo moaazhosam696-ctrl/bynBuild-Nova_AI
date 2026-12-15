@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'tools.dart' show Confirm;
+import 'l10n.dart';
 
 const _ch = MethodChannel('wa');
 const _maxText = 2 * 1024 * 1024; // أكبر ملف نصي يمكن كتابته/تعديله
@@ -265,7 +266,7 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
           final pkg = '${a['package'] ?? ''}'.trim();
           if (!RegExp(r'^[A-Za-z0-9_.]{3,120}$').hasMatch(pkg)) return 'خطأ: اسم الحزمة غير صالح.';
           final ok = await _ch.invokeMethod<bool>('openApp', {'package': pkg}) ?? false;
-          log('📱 فتح التطبيق $pkg');
+          log(L.t('📱 فتح التطبيق $pkg', '📱 Open app $pkg'));
           return ok ? 'تم فتح التطبيق.' : 'تعذّر فتح التطبيق (غير مثبّت أو لا يمكن تشغيله).';
         }
       case 'open_url':
@@ -282,7 +283,7 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
         {
           final n = '${a['name'] ?? 'main'}'.trim();
           final ok = await _ch.invokeMethod<bool>('settingsScreen', {'name': n}) ?? false;
-          log('⚙️ فتح إعدادات: $n');
+          log(L.t('⚙️ فتح إعدادات: $n', '⚙️ Open settings: $n'));
           return ok
               ? 'تم فتح الشاشة؛ على المستخدم تغيير الإعداد بنفسه.'
               : 'تعذّر فتح الشاشة.';
@@ -297,7 +298,7 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
             return 'رفض المستخدم.';
           }
           final ok = await _ch.invokeMethod<bool>('alarm', {'hour': h, 'minute': m, 'label': label}) ?? false;
-          log('⏰ منبّه $hh:$mm');
+          log(L.t('⏰ منبّه $hh:$mm', '⏰ Alarm $hh:$mm'));
           return ok ? 'تم ضبط المنبّه.' : 'تعذّر ضبط المنبّه.';
         }
       case 'set_timer':
@@ -309,7 +310,7 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
             return 'رفض المستخدم.';
           }
           final ok = await _ch.invokeMethod<bool>('timer', {'seconds': s, 'label': label}) ?? false;
-          log('⏱️ مؤقّت $s ثانية');
+          log(L.t('⏱️ مؤقّت $s ثانية', '⏱️ Timer $s seconds'));
           return ok ? 'تم ضبط المؤقّت.' : 'تعذّر ضبط المؤقّت.';
         }
       case 'compose_sms':
@@ -319,7 +320,7 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
           final ok = await _ch.invokeMethod<bool>(
                   'sms', {'number': n, 'body': _clip('${a['body'] ?? ''}', 1000)}) ??
               false;
-          log('💬 رسالة نصية جاهزة إلى $n');
+          log(L.t('💬 رسالة نصية جاهزة إلى $n', '💬 Prepared text message to $n'));
           return ok ? 'فُتحت نافذة الرسالة؛ على المستخدم الضغط على إرسال.' : 'تعذّر فتح تطبيق الرسائل.';
         }
       case 'compose_email':
@@ -332,7 +333,7 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
                 'body': _clip('${a['body'] ?? ''}', 5000),
               }) ??
               false;
-          log('✉️ بريد جاهز إلى $to');
+          log(L.t('✉️ بريد جاهز إلى $to', '✉️ Prepared email to $to'));
           return ok ? 'فُتحت نافذة البريد؛ على المستخدم الضغط على إرسال.' : 'تعذّر فتح تطبيق البريد.';
         }
       case 'copy_text':
@@ -340,12 +341,12 @@ Future<String> runDeviceTool(Map<String, dynamic> a, Confirm confirm, void Funct
           final t = '${a['text'] ?? ''}';
           if (t.isEmpty) return 'خطأ: النص فارغ.';
           await Clipboard.setData(ClipboardData(text: _clip(t, 20000)));
-          log('📋 نُسخ نص إلى الحافظة');
+          log(L.t('📋 نُسخ نص إلى الحافظة', '📋 Text copied to clipboard'));
           return 'تم النسخ إلى الحافظة.';
         }
     }
   } catch (e) {
-    return 'خطأ: $e';
+    return L.t('خطأ: $e', 'Error: $e');
   }
   return 'خطأ: أداة غير معروفة.';
 }
@@ -486,7 +487,7 @@ Future<String> _edit(Map<String, dynamic> a, Confirm confirm, void Function(Stri
   if (b == 'TOO_BIG') return 'ممنوع: لا يمكن أخذ نسخة احتياطية.';
   f.writeAsStringSync(all ? text.replaceAll(old, nw) : text.replaceFirst(old, nw), flush: true);
   await _record({'kind': 'edit', 'path': p, 'backup': b});
-  log('✏️ تعديل ${_name(p)}');
+  log(L.t('✏️ تعديل ${_name(p)}', '✏️ Edit ${_name(p)}'));
   return 'تم التعديل ($count موضع). يمكن التراجع بـ undo.';
 }
 
@@ -494,10 +495,10 @@ Future<String> _mkdir(Map<String, dynamic> a, Confirm confirm, void Function(Str
   final p = _resolve('${a['path'] ?? ''}');
   if (p == null) return 'ممنوع: المسار خارج التخزين الداخلي.';
   if (_exists(p)) return 'المسار موجود مسبقًا.';
-  if (!await confirm('📁 إنشاء مجلد\n$p')) return 'رفض المستخدم.';
+  if (!await confirm(L.t('📁 إنشاء مجلد\n$p', '📁 Create folder\n$p'))) return 'رفض المستخدم.';
   Directory(p).createSync(recursive: true);
   await _record({'kind': 'mkdir', 'path': p, 'backup': ''});
-  log('📁 مجلد ${_name(p)}');
+  log(L.t('📁 مجلد ${_name(p)}', '📁 Folder ${_name(p)}'));
   return 'تم إنشاء المجلد.';
 }
 
@@ -569,7 +570,7 @@ Future<String> _delete(Map<String, dynamic> a, Confirm confirm, void Function(St
     File(p).deleteSync();
   }
   await _record({'kind': 'delete', 'path': p, 'backup': b});
-  log('🗑️ حذف ${_name(p)}');
+  log(L.t('🗑️ حذف ${_name(p)}', '🗑️ Delete ${_name(p)}'));
   return 'تم الحذف. يمكن التراجع بـ undo.';
 }
 
@@ -591,7 +592,7 @@ Future<String> _undo(Confirm confirm, void Function(String) log) async {
       if (_isDir(path) && Directory(path).listSync().isEmpty) Directory(path).deleteSync();
       d.ops.removeLast();
       await d.save();
-      log('↩️ تراجع: حذف المجلد');
+      log(L.t('↩️ تراجع: حذف المجلد', '↩️ Undo: delete folder'));
       return 'تم التراجع.';
     default:
       return 'خطأ: عملية غير معروفة.';
@@ -643,7 +644,7 @@ Future<String> _undo(Confirm confirm, void Function(String) log) async {
   _dropBackup(backup);
   d.ops.removeLast();
   await d.save();
-  log('↩️ تراجع عن $kind: ${_name(path)}');
+  log(L.t('↩️ تراجع عن $kind: ${_name(path)}', '↩️ Undo $kind: ${_name(path)}'));
   return 'تم التراجع.';
 }
 
@@ -700,11 +701,11 @@ class _DevicePageState extends State<DevicePage> with WidgetsBindingObserver {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('تأكيد'),
+          title: Text(L.t('تأكيد', 'Confirm')),
           content: Text(m),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('تراجع')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('إلغاء', 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('تراجع', 'Undo'))),
           ],
         ),
       );
@@ -718,18 +719,18 @@ class _DevicePageState extends State<DevicePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('التحكم في الهاتف')),
+      appBar: AppBar(title: Text(L.t('التحكم في الهاتف', 'Phone control'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'يسمح للمساعد (في الدردشة ووضع الوكيل) بقراءة الملفات وتعديلها وإنشائها ونقلها وحذفها في التخزين الداخلي، وفتح التطبيقات وضبط المنبّهات وتجهيز الرسائل. يمكنك جعل التعديلات تُنفَّذ فورًا أو بعد موافقتك، وتُؤخذ نسخة احتياطية للتراجع في الحالتين.',
+            L.t('يسمح للمساعد (في الدردشة ووضع الوكيل) بقراءة الملفات وتعديلها وإنشائها ونقلها وحذفها في التخزين الداخلي، وفتح التطبيقات وضبط المنبّهات وتجهيز الرسائل. يمكنك جعل التعديلات تُنفَّذ فورًا أو بعد موافقتك، وتُؤخذ نسخة احتياطية للتراجع في الحالتين.', 'Lets the assistant (in chat and agent mode) read, edit, create, move and delete files in internal storage, open apps, set alarms and prepare messages. You can make changes run immediately or after your approval, and a backup is taken for undo in both cases.'),
             style: TextStyle(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('تفعيل التحكم في الهاتف'),
+            title: Text(L.t('تفعيل التحكم في الهاتف', 'Enable phone control')),
             value: _d.enabled,
             onChanged: (v) {
               _d.enabled = v;
@@ -740,16 +741,16 @@ class _DevicePageState extends State<DevicePage> with WidgetsBindingObserver {
             contentPadding: EdgeInsets.zero,
             leading: Icon(_access ? Icons.check_circle : Icons.warning_amber_rounded,
                 color: _access ? Colors.green : cs.error),
-            title: Text(_access ? 'صلاحية الملفات ممنوحة' : 'صلاحية الوصول إلى الملفات غير ممنوحة'),
+            title: Text(_access ? L.t('صلاحية الملفات ممنوحة', 'File permission granted') : L.t('صلاحية الوصول إلى الملفات غير ممنوحة', 'File access permission not granted')),
             trailing: _access
                 ? null
-                : FilledButton(onPressed: _d.requestAccess, child: const Text('منح')),
+                : FilledButton(onPressed: _d.requestAccess, child: Text(L.t('منح', 'Grant'))),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('التنفيذ بدون تأكيد'),
-            subtitle: const Text(
-                'ينفّذ المساعد التعديلات فورًا دون سؤالك. تبقى النسخ الاحتياطية وزر التراجع، وتظهر كل عملية في سجل الرد.'),
+            title: Text(L.t('التنفيذ بدون تأكيد', 'Run without confirmation')),
+            subtitle: Text(
+                L.t('ينفّذ المساعد التعديلات فورًا دون سؤالك. تبقى النسخ الاحتياطية وزر التراجع، وتظهر كل عملية في سجل الرد.', 'The assistant applies changes immediately without asking. Backups and the undo button remain, and every operation appears in the reply log.')),
             value: _d.autoApprove,
             onChanged: (v) {
               _d.autoApprove = v;
@@ -758,8 +759,8 @@ class _DevicePageState extends State<DevicePage> with WidgetsBindingObserver {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('وضع القراءة فقط'),
-            subtitle: const Text('يقرأ ويبحث دون أي كتابة أو حذف'),
+            title: Text(L.t('وضع القراءة فقط', 'Read-only mode')),
+            subtitle: Text(L.t('يقرأ ويبحث دون أي كتابة أو حذف', 'Reads and searches without any writing or deleting')),
             value: _d.readOnly,
             onChanged: (v) {
               _d.readOnly = v;
@@ -768,14 +769,14 @@ class _DevicePageState extends State<DevicePage> with WidgetsBindingObserver {
           ),
           const Divider(),
           Row(children: [
-            Expanded(child: Text('آخر العمليات (${_d.ops.length})', style: Theme.of(context).textTheme.labelLarge)),
+            Expanded(child: Text(L.t('آخر العمليات (${_d.ops.length})', 'Recent operations (${_d.ops.length})'), style: Theme.of(context).textTheme.labelLarge)),
             TextButton.icon(
               onPressed: _d.ops.isEmpty || !_d.enabled ? null : _undoLast,
               icon: const Icon(Icons.undo_rounded),
-              label: const Text('تراجع عن الأخيرة'),
+              label: Text(L.t('تراجع عن الأخيرة', 'Undo the last one')),
             ),
           ]),
-          if (_d.ops.isEmpty) const Text('لا توجد عمليات بعد.'),
+          if (_d.ops.isEmpty) Text(L.t('لا توجد عمليات بعد.', 'No operations yet.')),
           for (final o in _d.ops.reversed.take(15))
             ListTile(
               dense: true,

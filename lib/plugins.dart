@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n.dart';
 
 /// إضافة = اتصال بواجهة API لخدمة خارجية (GitHub، استضافات…) يستخدمه الوكيل.
 class Plugin {
@@ -266,14 +267,14 @@ Future<String> pluginCall(
   }
 }
 
-const _tplNote = <String, String>{
-  'github': '🆓 مجاني',
-  'gitlab': '🆓 مجاني',
-  'vercel': '🆓 خطة Hobby المجانية',
-  'netlify': '🆓 الخطة المجانية',
-  'cloudflare': '🆓 مجاني',
-  'render': '🆓 الخطة المجانية (بحدود)',
-  'bland': '💲 مدفوع (رصيد تجريبي عند التسجيل) — اختياري للمكالمات',
+Map<String, String> get _tplNote => {
+  'github': L.t('🆓 مجاني', '🆓 Free'),
+  'gitlab': L.t('🆓 مجاني', '🆓 Free'),
+  'vercel': L.t('🆓 خطة Hobby المجانية', '🆓 Free Hobby plan'),
+  'netlify': L.t('🆓 الخطة المجانية', '🆓 Free plan'),
+  'cloudflare': L.t('🆓 مجاني', '🆓 Free'),
+  'render': L.t('🆓 الخطة المجانية (بحدود)', '🆓 Free plan (with limits)'),
+  'bland': L.t('💲 مدفوع (رصيد تجريبي عند التسجيل) — اختياري للمكالمات', '💲 Paid (trial credit on sign-up) — optional for calls'),
 };
 
 class PluginsPage extends StatefulWidget {
@@ -324,7 +325,7 @@ class _PluginsPageState extends State<PluginsPage> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('اختر الخدمة')),
+            ListTile(title: Text(L.t('اختر الخدمة', 'Choose a service'))),
             for (final t in pluginTemplates)
               ListTile(
                 leading: const Icon(Icons.extension_rounded),
@@ -334,7 +335,7 @@ class _PluginsPageState extends State<PluginsPage> {
               ),
             ListTile(
               leading: const Icon(Icons.add_link_rounded),
-              title: const Text('خدمة مخصّصة (أي API)'),
+              title: Text(L.t('خدمة مخصّصة (أي API)', 'Custom service (any API)')),
               onTap: () => Navigator.pop(
                   context, const PluginTpl('custom', '', '', '/', '', prefix: 'Bearer ')),
             ),
@@ -349,11 +350,11 @@ class _PluginsPageState extends State<PluginsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('حذف الإضافة'),
-        content: Text('سيُحذف الرمز المحفوظ أيضًا: ${p.name}'),
+        title: Text(L.t('حذف الإضافة', 'Delete plugin')),
+        content: Text(L.t('سيُحذف الرمز المحفوظ أيضًا: ${p.name}', 'The saved token will also be deleted: ${p.name}')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(L.t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(L.t('حذف', 'Delete'))),
         ],
       ),
     );
@@ -366,29 +367,29 @@ class _PluginsPageState extends State<PluginsPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('الإضافات (Plugins)')),
+      appBar: AppBar(title: Text(L.t('الإضافات (Plugins)', 'Plugins'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         icon: const Icon(Icons.add),
-        label: const Text('إضافة'),
+        label: Text(L.t('إضافة', 'Add')),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
           Text(
-            'اربط خدمات مثل GitHub والاستضافات برمز وصول، فيستخدمها الوكيل (وضع الويب 🌐) لتنفيذ مهامك: قراءة المستودعات، رفع ملفات، تشغيل عمليات النشر وغيرها. أي طلب يغيّر شيئًا يطلب موافقتك أولًا.',
+            L.t('اربط خدمات مثل GitHub والاستضافات برمز وصول، فيستخدمها الوكيل (وضع الويب 🌐) لتنفيذ مهامك: قراءة المستودعات، رفع ملفات، تشغيل عمليات النشر وغيرها. أي طلب يغيّر شيئًا يطلب موافقتك أولًا.', 'Connect services such as GitHub and hosting with an access token so the agent (web mode 🌐) can do your tasks: read repositories, upload files, run deployments and more. Any request that changes something asks for your approval first.'),
             style: TextStyle(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           Text(
-            'أنشئ الرمز بأقل صلاحيات لازمة، وتجنّب إعطاء صلاحيات الحذف. الرموز تُحفظ على جهازك فقط.',
+            L.t('أنشئ الرمز بأقل صلاحيات لازمة، وتجنّب إعطاء صلاحيات الحذف. الرموز تُحفظ على جهازك فقط.', 'Create the token with the least permissions needed and avoid granting delete permissions. Tokens are stored on your device only.'),
             style: TextStyle(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
           if (_pl.list.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: Text('لا توجد إضافات بعد.')),
+              child: Center(child: Text(L.t('لا توجد إضافات بعد.', 'No plugins yet.'))),
             ),
           for (final p in _pl.list)
             Card(
@@ -474,12 +475,12 @@ class _PluginEditPageState extends State<PluginEditPage> {
 
   String? _validate(Plugin p) {
     if (!RegExp(r'^[a-z0-9_-]{2,30}$').hasMatch(p.id)) {
-      return 'المعرّف: حروف إنجليزية صغيرة وأرقام و - _ فقط (2-30).';
+      return L.t('المعرّف: حروف إنجليزية صغيرة وأرقام و - _ فقط (2-30).', 'ID: lowercase English letters, digits, - and _ only (2-30).');
     }
-    if (p.name.isEmpty) return 'أدخل اسم الإضافة.';
+    if (p.name.isEmpty) return L.t('أدخل اسم الإضافة.', 'Enter the plugin name.');
     final u = Uri.tryParse(p.baseUrl);
     if (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.host.isEmpty) {
-      return 'أدخل عنوان API صحيحًا يبدأ بـ http أو https.';
+      return L.t('أدخل عنوان API صحيحًا يبدأ بـ http أو https.', 'Enter a valid API address starting with http or https.');
     }
     return null;
   }
@@ -526,14 +527,14 @@ class _PluginEditPageState extends State<PluginEditPage> {
     showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('نتيجة الاختبار'),
+        title: Text(L.t('نتيجة الاختبار', 'Test result')),
         content: SingleChildScrollView(
           child: SelectableText(
             r.length > 600 ? '${r.substring(0, 600)}…' : r,
             textDirection: TextDirection.ltr,
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسنًا'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(L.t('حسنًا', 'OK')))],
       ),
     );
   }
@@ -562,18 +563,18 @@ class _PluginEditPageState extends State<PluginEditPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.existing == null ? 'إضافة جديدة' : 'تعديل الإضافة')),
+      appBar: AppBar(title: Text(widget.existing == null ? L.t('إضافة جديدة', 'New plugin') : L.t('تعديل الإضافة', 'Edit plugin'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _f(_name, 'الاسم', ltr: false),
-          _f(_id, 'المعرّف (إنجليزي)', helper: 'يستخدمه الوكيل للإشارة إلى الإضافة، مثل github'),
-          _f(_base, 'عنوان API', helper: 'مثل https://api.github.com'),
+          _f(_name, L.t('الاسم', 'Name'), ltr: false),
+          _f(_id, L.t('المعرّف (إنجليزي)', 'ID (English)'), helper: L.t('يستخدمه الوكيل للإشارة إلى الإضافة، مثل github', 'Used by the agent to refer to the plugin, e.g. github')),
+          _f(_base, L.t('عنوان API', 'API address'), helper: L.t('مثل https://api.github.com', 'E.g. https://api.github.com')),
           _f(
             _token,
-            'رمز الوصول (Token)',
+            L.t('رمز الوصول (Token)', 'Access token'),
             obscure: _hide,
-            helper: 'من إعدادات حسابك في الخدمة. لا يُرسل إلا إلى عنوان API أعلاه.',
+            helper: L.t('من إعدادات حسابك في الخدمة. لا يُرسل إلا إلى عنوان API أعلاه.', 'From your account settings in the service. It is only sent to the API address above.'),
             suffix: IconButton(
               icon: Icon(_hide ? Icons.visibility_rounded : Icons.visibility_off_rounded),
               onPressed: () => setState(() => _hide = !_hide),
@@ -581,14 +582,14 @@ class _PluginEditPageState extends State<PluginEditPage> {
           ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: const Text('خيارات متقدمة'),
+            title: Text(L.t('خيارات متقدمة', 'Advanced options')),
             children: [
               const SizedBox(height: 8),
-              _f(_header, 'اسم ترويسة المصادقة', helper: 'غالبًا Authorization'),
-              _f(_prefix, 'بادئة الرمز', helper: 'غالبًا "Bearer " بمسافة في آخرها، أو فارغة'),
-              _f(_test, 'مسار الاختبار (GET)'),
-              _f(_hint, 'أمثلة للوكيل (اختياري)',
-                  helper: 'مسارات مفيدة تُعرَض للنموذج ليعرف كيف يستخدم الخدمة.',
+              _f(_header, L.t('اسم ترويسة المصادقة', 'Auth header name'), helper: L.t('غالبًا Authorization', 'Usually Authorization')),
+              _f(_prefix, L.t('بادئة الرمز', 'Token prefix'), helper: L.t('غالبًا "Bearer " بمسافة في آخرها، أو فارغة', 'Usually "Bearer " with a trailing space, or empty')),
+              _f(_test, L.t('مسار الاختبار (GET)', 'Test path (GET)')),
+              _f(_hint, L.t('أمثلة للوكيل (اختياري)', 'Examples for the agent (optional)'),
+                  helper: L.t('مسارات مفيدة تُعرَض للنموذج ليعرف كيف يستخدم الخدمة.', 'Useful paths shown to the model so it knows how to use the service.'),
                   ltr: false,
                   lines: 3),
             ],
@@ -605,11 +606,11 @@ class _PluginEditPageState extends State<PluginEditPage> {
                 child: _testing
                     ? const SizedBox(
                         width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('اختبار الاتصال'),
+                    : Text(L.t('اختبار الاتصال', 'Test connection')),
               ),
             ),
             const SizedBox(width: 12),
-            Expanded(child: FilledButton(onPressed: _save, child: const Text('حفظ'))),
+            Expanded(child: FilledButton(onPressed: _save, child: Text(L.t('حفظ', 'Save')))),
           ]),
         ],
       ),

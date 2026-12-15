@@ -7,24 +7,27 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'data.dart';
+import 'l10n.dart';
 
 const localPort = 8187;
 const localBase = 'http://127.0.0.1:$localPort/v1';
 const _ch = MethodChannel('wa');
 
 class CatModel {
-  final String name, file, repo, size;
-  const CatModel(this.name, this.file, this.repo, this.size);
+  final String nameAr, file, repo, size;
+  final String? nameEn;
+  const CatModel(this.nameAr, this.file, this.repo, this.size, [this.nameEn]);
+  String get name => L.en ? (nameEn ?? nameAr) : nameAr;
   String get url => 'https://huggingface.co/$repo/resolve/main/$file';
 }
 
 const catalog = <CatModel>[
   CatModel('Qwen2.5 0.5B (سريع جدًا)', 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
-      'Qwen/Qwen2.5-0.5B-Instruct-GGUF', '≈ 0.4 GB'),
+      'Qwen/Qwen2.5-0.5B-Instruct-GGUF', '≈ 0.4 GB', 'Qwen2.5 0.5B (very fast)'),
   CatModel('Qwen2.5 1.5B (متوازن)', 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
-      'Qwen/Qwen2.5-1.5B-Instruct-GGUF', '≈ 1.1 GB'),
+      'Qwen/Qwen2.5-1.5B-Instruct-GGUF', '≈ 1.1 GB', 'Qwen2.5 1.5B (balanced)'),
   CatModel('Qwen2.5 3B (أذكى)', 'qwen2.5-3b-instruct-q4_k_m.gguf',
-      'Qwen/Qwen2.5-3B-Instruct-GGUF', '≈ 2.1 GB'),
+      'Qwen/Qwen2.5-3B-Instruct-GGUF', '≈ 2.1 GB', 'Qwen2.5 3B (smarter)'),
   CatModel('Llama 3.2 1B', 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
       'bartowski/Llama-3.2-1B-Instruct-GGUF', '≈ 0.8 GB'),
   CatModel('Llama 3.2 3B', 'Llama-3.2-3B-Instruct-Q4_K_M.gguf',
@@ -89,7 +92,7 @@ class LocalRt {
     }
     final f = File('$d/libllama_server.so');
     if (d.isEmpty || !await f.exists()) {
-      throw ApiError('محرّك النماذج المحلية غير متوفر على هذا الجهاز (يتطلب معالج ARM 64-bit).');
+      throw ApiError(L.t('محرّك النماذج المحلية غير متوفر على هذا الجهاز (يتطلب معالج ARM 64-bit).', 'The local model engine is not available on this device (requires a 64-bit ARM processor).'));
     }
     return f.path;
   }
@@ -129,7 +132,7 @@ class LocalRt {
     await stop();
     final path = '${(await dir()).path}/$file';
     if (!File(path).existsSync()) {
-      throw ApiError('ملف النموذج غير موجود. حمّله من الإعدادات > محلي.');
+      throw ApiError(L.t('ملف النموذج غير موجود. حمّله من الإعدادات > محلي.', 'The model file was not found. Download it from Settings > Local.'));
     }
     final bin = await _bin();
     final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 4);
@@ -173,17 +176,17 @@ class LocalRt {
       if (exited) {
         final tail = _log.trim().split('\n').reversed.take(4).toList().reversed.join('\n');
         final why = code == -4 || code == 132
-            ? 'المعالج لا يدعم تعليمات المحرّك (SIGILL).'
+            ? L.t('المعالج لا يدعم تعليمات المحرّك (SIGILL).', 'The processor doesn\'t support the engine\'s instructions (SIGILL).')
             : code == -9 || code == 137
-                ? 'أُنهيت العملية بسبب نقص الذاكرة.'
-                : 'قد يكون الملف غير صالح.';
-        throw ApiError('تعذّر تشغيل النموذج ($why رمز الخروج: $code)\n$tail');
+                ? L.t('أُنهيت العملية بسبب نقص الذاكرة.', 'The process was killed because of low memory.')
+                : L.t('قد يكون الملف غير صالح.', 'The file may be invalid.');
+        throw ApiError(L.t('تعذّر تشغيل النموذج ($why رمز الخروج: $code)\n$tail', 'Could not run the model ($why exit code: $code)\n$tail'));
       }
       if (await _healthy()) return;
       await Future.delayed(const Duration(milliseconds: 600));
     }
     await stop();
-    throw ApiError('انتهت مهلة تحميل النموذج في الذاكرة.');
+    throw ApiError(L.t('انتهت مهلة تحميل النموذج في الذاكرة.', 'Loading the model into memory timed out.'));
   }
 
   static Future<String> binDir() async {
@@ -242,11 +245,11 @@ class Downloader extends ChangeNotifier {
       if (res.statusCode == 416) {
         have = -1; // الملف مكتمل مسبقًا
       } else if (res.statusCode == 401 || res.statusCode == 403) {
-        throw ApiError('هذا النموذج يتطلب تسجيل دخول. اختر نموذجًا آخر أو حمّله يدويًا ثم استورده.');
+        throw ApiError(L.t('هذا النموذج يتطلب تسجيل دخول. اختر نموذجًا آخر أو حمّله يدويًا ثم استورده.', 'This model requires sign-in. Choose another model, or download it manually and import it.'));
       } else if (res.statusCode == 404) {
-        throw ApiError('الرابط غير موجود (404).');
+        throw ApiError(L.t('الرابط غير موجود (404).', 'The link was not found (404).'));
       } else if (res.statusCode != 200 && res.statusCode != 206) {
-        throw ApiError('فشل التنزيل (${res.statusCode}).');
+        throw ApiError(L.t('فشل التنزيل (${res.statusCode}).', 'Download failed (${res.statusCode}).'));
       }
       if (have >= 0) {
         final resume = res.statusCode == 206 && have > 0;
@@ -273,7 +276,7 @@ class Downloader extends ChangeNotifier {
       await raf.close();
       if (size < 1 << 20 || String.fromCharCodes(magic) != 'GGUF') {
         await part.delete();
-        throw ApiError('الملف المُنزَّل ليس نموذج GGUF صالحًا.');
+        throw ApiError(L.t('الملف المُنزَّل ليس نموذج GGUF صالحًا.', 'The downloaded file is not a valid GGUF model.'));
       }
       await part.rename('${d.path}/$file');
       prog.remove(file);
@@ -286,8 +289,8 @@ class Downloader extends ChangeNotifier {
         err[file] = e is ApiError
             ? e.msg
             : (e is SocketException || e is http.ClientException || e is TimeoutException)
-                ? 'انقطع الاتصال. أعد المحاولة وسيُستأنف التنزيل.'
-                : 'خطأ: $e';
+                ? L.t('انقطع الاتصال. أعد المحاولة وسيُستأنف التنزيل.', 'The connection dropped. Try again and the download will resume.')
+                : L.t('خطأ: $e', 'Error: $e');
       }
     } finally {
       _cl.remove(file)?.close();
@@ -328,12 +331,12 @@ class Compressor extends ChangeNotifier {
       final nd = await LocalRt.binDir();
       final bin = File('$nd/libllama_quantize.so');
       if (nd.isEmpty || !await bin.exists()) {
-        throw ApiError('أداة الضغط غير متوفرة على هذا الجهاز.');
+        throw ApiError(L.t('أداة الضغط غير متوفرة على هذا الجهاز.', 'The compression tool is not available on this device.'));
       }
       final base = src.replaceAll(RegExp(r'\.gguf$', caseSensitive: false), '');
       final outName = '$base-$type.gguf';
       final out = File('${d.path}/$outName');
-      if (await out.exists()) throw ApiError('يوجد نموذج مضغوط بالاسم نفسه مسبقًا.');
+      if (await out.exists()) throw ApiError(L.t('يوجد نموذج مضغوط بالاسم نفسه مسبقًا.', 'A compressed model with the same name already exists.'));
       final tmp = File('${out.path}.part');
       if (await tmp.exists()) await tmp.delete();
       final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 6);
@@ -367,12 +370,12 @@ class Compressor extends ChangeNotifier {
       if (code != 0 || !await tmp.exists() || await tmp.length() < 1 << 20) {
         if (await tmp.exists()) await tmp.delete();
         final tail = log.trim().split('\n').reversed.take(3).toList().reversed.join('\n');
-        throw ApiError('فشل ضغط النموذج (قد تكون المساحة أو الذاكرة غير كافية).\n$tail');
+        throw ApiError(L.t('فشل ضغط النموذج (قد تكون المساحة أو الذاكرة غير كافية).\n$tail', 'Model compression failed (storage or memory may be insufficient).\n$tail'));
       }
       await tmp.rename(out.path);
       result = outName;
     } catch (e) {
-      error = e is ApiError ? e.msg : 'خطأ: $e';
+      error = e is ApiError ? e.msg : L.t('خطأ: $e', 'Error: $e');
     } finally {
       file = null;
       _p = null;
@@ -443,11 +446,11 @@ class _LocalPageState extends State<LocalPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('حذف النموذج'),
+        title: Text(L.t('حذف النموذج', 'Delete model')),
         content: Text(n, textDirection: TextDirection.ltr),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(L.t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(L.t('حذف', 'Delete'))),
         ],
       ),
     );
@@ -463,26 +466,26 @@ class _LocalPageState extends State<LocalPage> {
 
   Future<void> _compress(File f) async {
     if (_cp.busy) {
-      _snack('هناك عملية ضغط جارية.');
+      _snack(L.t('هناك عملية ضغط جارية.', 'A compression is already in progress.'));
       return;
     }
     final t = await showModalBottomSheet<String>(
       context: context,
       builder: (_) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const ListTile(
-            title: Text('ضغط النموذج لتوفير الذاكرة'),
+          ListTile(
+            title: Text(L.t('ضغط النموذج لتوفير الذاكرة', 'Compress the model to save memory')),
             subtitle: Text(
-                'يُنشئ نسخة أصغر بجانب الأصلية. كلما صغر الحجم قلّت الجودة، ويستغرق الضغط عدة دقائق وقد يحتاج مساحة تخزين مساوية للحجم الأصلي.'),
+                L.t('يُنشئ نسخة أصغر بجانب الأصلية. كلما صغر الحجم قلّت الجودة، ويستغرق الضغط عدة دقائق وقد يحتاج مساحة تخزين مساوية للحجم الأصلي.', 'Creates a smaller copy next to the original. The smaller it is, the lower the quality; compression takes several minutes and may need storage equal to the original size.')),
           ),
           ListTile(
-            title: const Text('Q3_K_S — أصغر بنحو 25%'),
-            subtitle: const Text('جودة مقبولة'),
+            title: Text(L.t('Q3_K_S — أصغر بنحو 25%', 'Q3_K_S — about 25% smaller')),
+            subtitle: Text(L.t('جودة مقبولة', 'Acceptable quality')),
             onTap: () => Navigator.pop(context, 'Q3_K_S'),
           ),
           ListTile(
-            title: const Text('Q2_K — أصغر بنحو 40%'),
-            subtitle: const Text('جودة أقل بوضوح، للحالات القصوى'),
+            title: Text(L.t('Q2_K — أصغر بنحو 40%', 'Q2_K — about 40% smaller')),
+            subtitle: Text(L.t('جودة أقل بوضوح، للحالات القصوى', 'Clearly lower quality, for extreme cases')),
             onTap: () => Navigator.pop(context, 'Q2_K'),
           ),
         ]),
@@ -492,7 +495,7 @@ class _LocalPageState extends State<LocalPage> {
     final r = await _cp.start(LocalRt.nameOf(f), t);
     if (!mounted) return;
     if (r != null) {
-      _snack('تم إنشاء: $r');
+      _snack(L.t('تم إنشاء: $r', 'Created: $r'));
     } else if (_cp.error != null) {
       _snack(_cp.error!);
     }
@@ -502,7 +505,7 @@ class _LocalPageState extends State<LocalPage> {
   void _fromUrl() {
     final f = _fileFromUrl(_url.text);
     if (f.isEmpty) {
-      _snack('أدخل رابطًا مباشرًا ينتهي بـ .gguf');
+      _snack(L.t('أدخل رابطًا مباشرًا ينتهي بـ .gguf', 'Enter a direct link ending in .gguf'));
       return;
     }
     _dl.start(_url.text.trim(), f);
@@ -517,7 +520,7 @@ class _LocalPageState extends State<LocalPage> {
       if (p == null) return;
       final name = p.split('/').last.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
       if (!name.toLowerCase().endsWith('.gguf')) {
-        _snack('اختر ملفًا بصيغة .gguf');
+        _snack(L.t('اختر ملفًا بصيغة .gguf', 'Choose a .gguf file'));
         return;
       }
       final d = await LocalRt.dir();
@@ -525,10 +528,10 @@ class _LocalPageState extends State<LocalPage> {
       try {
         await File(p).delete(); // نسخة file_picker المؤقتة فقط
       } catch (_) {}
-      _snack('تم استيراد النموذج.');
+      _snack(L.t('تم استيراد النموذج.', 'Model imported.'));
       _refresh();
     } catch (e) {
-      _snack('تعذّر الاستيراد: $e');
+      _snack(L.t('تعذّر الاستيراد: $e', 'Import failed: $e'));
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -545,14 +548,14 @@ class _LocalPageState extends State<LocalPage> {
           child: CircularProgressIndicator(strokeWidth: 3, value: v >= 0 ? v : null),
         ),
         IconButton(
-          tooltip: 'إيقاف',
+          tooltip: L.t('إيقاف', 'Stop'),
           icon: const Icon(Icons.close),
           onPressed: () => _dl.cancel(file),
         ),
       ]);
     }
     return IconButton(
-      tooltip: 'تحميل',
+      tooltip: L.t('تحميل', 'Download'),
       icon: const Icon(Icons.download_rounded),
       onPressed: () => _dl.start(url, file),
     );
@@ -563,20 +566,20 @@ class _LocalPageState extends State<LocalPage> {
     final cs = Theme.of(context).colorScheme;
     final partial = _dl.prog.keys.where((k) => !_has(k) && !catalog.any((m) => m.file == k)).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('النماذج المحلية')),
+      appBar: AppBar(title: Text(L.t('النماذج المحلية', 'Local models'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'تعمل النماذج على جهازك بدون إنترنت (نصوص فقط). يُنصح بالتحميل عبر Wi-Fi، وبهاتف ذاكرته 4 GB فأكثر للنماذج الصغيرة.',
+            L.t('تعمل النماذج على جهازك بدون إنترنت (نصوص فقط). يُنصح بالتحميل عبر Wi-Fi، وبهاتف ذاكرته 4 GB فأكثر للنماذج الصغيرة.', 'Models run on your device without internet (text only). Downloading over Wi-Fi is recommended, with a phone that has 4 GB of memory or more for the small models.'),
             style: TextStyle(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
-          Text('نماذجك', style: Theme.of(context).textTheme.labelLarge),
+          Text(L.t('نماذجك', 'Your models'), style: Theme.of(context).textTheme.labelLarge),
           if (_files.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('لا توجد نماذج محمّلة بعد.'),
+              child: Text(L.t('لا توجد نماذج محمّلة بعد.', 'No models downloaded yet.')),
             ),
           for (final f in _files)
             Card(
@@ -592,7 +595,7 @@ class _LocalPageState extends State<LocalPage> {
                 onTap: () => Navigator.pop(context, LocalRt.nameOf(f)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(
-                    tooltip: 'ضغط',
+                    tooltip: L.t('ضغط', 'Compress'),
                     icon: const Icon(Icons.compress_rounded),
                     onPressed: () => _compress(f),
                   ),
@@ -606,20 +609,20 @@ class _LocalPageState extends State<LocalPage> {
           if (_cp.busy)
             Card(
               child: ListTile(
-                title: Text('جارٍ ضغط ${_cp.file}', textDirection: TextDirection.ltr),
+                title: Text(L.t('جارٍ ضغط ${_cp.file}', 'Compressing ${_cp.file}'), textDirection: TextDirection.ltr),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: LinearProgressIndicator(value: _cp.progress > 0 ? _cp.progress : null),
                 ),
                 trailing: IconButton(
-                  tooltip: 'إيقاف',
+                  tooltip: L.t('إيقاف', 'Stop'),
                   icon: const Icon(Icons.close),
                   onPressed: _cp.cancel,
                 ),
               ),
             ),
           const SizedBox(height: 16),
-          Text('تحميل نموذج', style: Theme.of(context).textTheme.labelLarge),
+          Text(L.t('تحميل نموذج', 'Download a model'), style: Theme.of(context).textTheme.labelLarge),
           for (final m in catalog)
             Card(
               child: ListTile(
@@ -646,7 +649,7 @@ class _LocalPageState extends State<LocalPage> {
             textDirection: TextDirection.ltr,
             keyboardType: TextInputType.url,
             decoration: InputDecoration(
-              labelText: 'رابط نموذج GGUF مباشر',
+              labelText: L.t('رابط نموذج GGUF مباشر', 'Direct GGUF model link'),
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(icon: const Icon(Icons.download_rounded), onPressed: _fromUrl),
             ),
@@ -655,7 +658,7 @@ class _LocalPageState extends State<LocalPage> {
           OutlinedButton.icon(
             onPressed: _importing ? null : _import,
             icon: const Icon(Icons.folder_open_rounded),
-            label: const Text('استيراد ملف .gguf من الجهاز'),
+            label: Text(L.t('استيراد ملف .gguf من الجهاز', 'Import a .gguf file from the device')),
           ),
         ],
       ),

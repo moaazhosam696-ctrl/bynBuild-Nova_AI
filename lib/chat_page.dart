@@ -12,6 +12,7 @@ import 'themes.dart';
 import 'pdf_maker.dart';
 import 'settings_page.dart';
 import 'update.dart';
+import 'l10n.dart';
 
 class ChatPage extends StatefulWidget {
   final AppState st;
@@ -78,7 +79,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _modelChip(ColorScheme cs) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final label = st.cfg.ready ? (st.cfg.isLocal ? st.cfg.local : st.cfg.model) : 'اختر نموذجًا';
+    final label = st.cfg.ready ? (st.cfg.isLocal ? st.cfg.local : st.cfg.model) : L.t('اختر نموذجًا', 'Choose a model');
     return Material(
       color: dark ? const Color(0xFF3F4947) : const Color(0xFFDAE5E2),
       shape: const StadiumBorder(),
@@ -126,11 +127,11 @@ class _ChatPageState extends State<ChatPage> {
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        title: const Text('تأكيد إجراء'),
+        title: Text(L.t('تأكيد إجراء', 'Confirm action')),
         content: SingleChildScrollView(child: Text(msg)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رفض')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('سماح')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('رفض', 'Deny'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('سماح', 'Allow'))),
         ],
       ),
     );
@@ -150,7 +151,7 @@ class _ChatPageState extends State<ChatPage> {
     }
     if (_web) {
       if (_pending.isNotEmpty) {
-        _snack('المرفقات غير مدعومة في وضع الويب. أزلها أو أوقف وضع الويب.');
+        _snack(L.t('المرفقات غير مدعومة في وضع الويب. أزلها أو أوقف وضع الويب.', 'Attachments are not supported in web mode. Remove them or turn off web mode.'));
         return;
       }
       _runAgent(text);
@@ -218,7 +219,7 @@ class _ChatPageState extends State<ChatPage> {
     final r = await Navigator.of(context).push<AgentResult>(
       MaterialPageRoute(builder: (_) => AgentPage(st, text, context: ctx)),
     );
-    chat.msgs.add(Msg('assistant', r?.text ?? 'أُوقفت المهمة قبل اكتمالها.'));
+    chat.msgs.add(Msg('assistant', r?.text ?? L.t('أُوقفت المهمة قبل اكتمالها.', 'The task was stopped before it finished.')));
     if (mounted) setState(() => _busy = false);
     st.save();
     _scrollDown();
@@ -267,7 +268,7 @@ class _ChatPageState extends State<ChatPage> {
         if ((a.text ?? '').isNotEmpty) saved++;
       } catch (e) {
         _putGen(m, k, Att('genpdf', '', ''));
-        _snack('تعذّر إنشاء ملف PDF: $e');
+        _snack(L.t('تعذّر إنشاء ملف PDF: $e', 'Could not create the PDF: $e'));
       }
     }
     _genBusy.remove(m);
@@ -275,8 +276,8 @@ class _ChatPageState extends State<ChatPage> {
     st.save();
     if (saved > 0) {
       _snack(saved == 1
-          ? 'تم إنشاء الملف وحفظه في التنزيلات'
-          : 'تم إنشاء $saved ملفات وحفظها في التنزيلات');
+          ? L.t('تم إنشاء الملف وحفظه في التنزيلات', 'File created and saved to Downloads')
+          : L.t('تم إنشاء $saved ملفات وحفظها في التنزيلات', 'Created $saved files and saved them to Downloads'));
     }
   }
 
@@ -288,7 +289,7 @@ class _ChatPageState extends State<ChatPage> {
       _putGen(m, k, await generatePdfAtt(s));
       st.save();
     } catch (e) {
-      _snack('تعذّر إنشاء الملف: $e');
+      _snack(L.t('تعذّر إنشاء الملف: $e', 'Could not create the file: $e'));
     }
     _genBusy.remove(m);
     if (mounted) setState(() {});
@@ -361,7 +362,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _attach(String kind) async {
     if (_pending.length >= 6) {
-      _snack('الحد الأقصى 6 مرفقات في الرسالة.');
+      _snack(L.t('الحد الأقصى 6 مرفقات في الرسالة.', 'Maximum 6 attachments per message.'));
       return;
     }
     try {
@@ -392,11 +393,11 @@ class _ChatPageState extends State<ChatPage> {
           st.cfg.sttModel.trim().isEmpty &&
           ext != 'mp3' &&
           ext != 'wav') {
-        _snack('هذه الصيغة تحتاج "نموذج تفريغ الصوت" في الإعدادات (مثل whisper-1)، أو اختر ملف mp3 / wav.');
+        _snack(L.t('هذه الصيغة تحتاج "نموذج تفريغ الصوت" في الإعدادات (مثل whisper-1)، أو اختر ملف mp3 / wav.', 'This format needs a "transcription model" in Settings (e.g. whisper-1), or pick an mp3 / wav file.'));
         return;
       }
       if (kind == 'doc' && ext == 'rar') {
-        _snack('ملفات RAR لا يمكن قراءتها داخل التطبيق. حوّلها إلى ZIP ثم أرفقها.');
+        _snack(L.t('ملفات RAR لا يمكن قراءتها داخل التطبيق. حوّلها إلى ZIP ثم أرفقها.', 'RAR files can\'t be read inside the app. Convert them to ZIP and attach again.'));
         return;
       }
       final k = switch (kind) {
@@ -410,7 +411,7 @@ class _ChatPageState extends State<ChatPage> {
     } on ApiError catch (e) {
       _snack(e.msg);
     } catch (_) {
-      _snack('تعذّر إرفاق الملف.');
+      _snack(L.t('تعذّر إرفاق الملف.', 'Could not attach the file.'));
     }
   }
 
@@ -421,12 +422,12 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final o in const [
-              ['camera', 'تصوير سؤال (قراءة وإجابة)', Icons.photo_camera_outlined],
-              ['gallery', 'صورة من المعرض (قراءة وإجابة)', Icons.image_outlined],
-              ['text', 'ملف نصي أو برمجي', Icons.description_outlined],
-              ['doc', 'PDF أو ZIP أو RAR', Icons.folder_zip_outlined],
-              ['audio', 'ملف صوتي', Icons.audiotrack_outlined],
+            for (final o in [
+              ['camera', L.t('تصوير سؤال (قراءة وإجابة)', 'Photograph a question (read & answer)'), Icons.photo_camera_outlined],
+              ['gallery', L.t('صورة من المعرض (قراءة وإجابة)', 'Image from gallery (read & answer)'), Icons.image_outlined],
+              ['text', L.t('ملف نصي أو برمجي', 'Text or code file'), Icons.description_outlined],
+              ['doc', L.t('PDF أو ZIP أو RAR', 'PDF, ZIP or RAR'), Icons.folder_zip_outlined],
+              ['audio', L.t('ملف صوتي', 'Audio file'), Icons.audiotrack_outlined],
             ])
               ListTile(
                 leading: Icon(o[2] as IconData),
@@ -560,7 +561,7 @@ class _ChatPageState extends State<ChatPage> {
             leading: Builder(
               builder: (ctx) => Center(
                 child: IconButton(
-                  tooltip: 'سجل المحادثات',
+                  tooltip: L.t('سجل المحادثات', 'Chat history'),
                   style: IconButton.styleFrom(
                     backgroundColor: cs.surfaceContainerLow,
                     fixedSize: const Size(40, 40),
@@ -575,7 +576,7 @@ class _ChatPageState extends State<ChatPage> {
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 12),
                 child: IconButton(
-                  tooltip: 'محادثة جديدة',
+                  tooltip: L.t('محادثة جديدة', 'New chat'),
                   style: IconButton.styleFrom(
                     backgroundColor: cs.surfaceContainerLow,
                     fixedSize: const Size(40, 40),
@@ -641,27 +642,27 @@ class _ChatPageState extends State<ChatPage> {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final first = (st.acc?.name ?? '').trim().split(RegExp(r'\s+')).first;
-    final greeting = first.isEmpty ? 'مرحباً، بمَ نبدأ اليوم؟' : 'مرحباً $first، بمَ نبدأ اليوم؟';
+    final greeting = first.isEmpty ? L.t('مرحباً، بمَ نبدأ اليوم؟', 'Hello, what shall we start with today?') : L.t('مرحباً $first، بمَ نبدأ اليوم؟', 'Hello $first, what shall we start with today?');
     final items = <List<Object>>[
       [
         Icons.picture_as_pdf_outlined,
-        'لخّص ملف PDF',
-        'استخرج أهم النتائج والقرارات من التقارير الطويلة في نقاط واضحة',
-        'لخّص الملف المرفق في نقاط واضحة مع أبرز النتائج والقرارات.',
+        L.t('لخّص ملف PDF', 'Summarize a PDF'),
+        L.t('استخرج أهم النتائج والقرارات من التقارير الطويلة في نقاط واضحة', 'Extract the key findings and decisions from long reports as clear points'),
+        L.t('لخّص الملف المرفق في نقاط واضحة مع أبرز النتائج والقرارات.', 'Summarize the attached file as clear points with the main findings and decisions.'),
         true,
       ],
       [
         Icons.campaign_outlined,
-        'صياغة خطة إطلاق منتج',
-        'اكتب رسائل تسويقية عربية متماسكة وجدول نشر للعملاء',
-        'اكتب خطة إطلاق منتج تتضمن رسائل تسويقية عربية متماسكة وجدول نشر.',
+        L.t('صياغة خطة إطلاق منتج', 'Draft a product launch plan'),
+        L.t('اكتب رسائل تسويقية عربية متماسكة وجدول نشر للعملاء', 'Write coherent marketing messages and a publishing schedule for customers'),
+        L.t('اكتب خطة إطلاق منتج تتضمن رسائل تسويقية عربية متماسكة وجدول نشر.', 'Write a product launch plan with coherent marketing messages and a publishing schedule.'),
         false,
       ],
       [
         Icons.checklist_rounded,
-        'استخرج المهام من اجتماع',
-        'حوّل الملاحظات العشوائية إلى قائمة مهام مرتبة حسب الأولوية',
-        'حوّل ملاحظات الاجتماع التالية إلى قائمة مهام مرتبة حسب الأولوية:\n',
+        L.t('استخرج المهام من اجتماع', 'Extract tasks from a meeting'),
+        L.t('حوّل الملاحظات العشوائية إلى قائمة مهام مرتبة حسب الأولوية', 'Turn messy notes into a task list ordered by priority'),
+        L.t('حوّل ملاحظات الاجتماع التالية إلى قائمة مهام مرتبة حسب الأولوية:\n', 'Turn the following meeting notes into a task list ordered by priority:\n'),
         false,
       ],
     ];
@@ -681,7 +682,7 @@ class _ChatPageState extends State<ChatPage> {
               children: [
                 Icon(Icons.waving_hand_rounded, size: 16, color: cs.secondary),
                 const SizedBox(width: 4),
-                Text('مساعدك الذكي للمهام والمستندات',
+                Text(L.t('مساعدك الذكي للمهام والمستندات', 'Your smart assistant for tasks and documents'),
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -693,19 +694,19 @@ class _ChatPageState extends State<ChatPage> {
           Text(greeting,
               style: tt.headlineMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.4)),
           const SizedBox(height: 8),
-          Text('اطرح سؤالاً مباشراً أو أرفق مستنداتك لتحليلها وصياغة ملخصات جاهزة.',
+          Text(L.t('اطرح سؤالاً مباشراً أو أرفق مستنداتك لتحليلها وصياغة ملخصات جاهزة.', 'Ask a direct question or attach your documents to analyze them and get ready-made summaries.'),
               style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 24),
           if (!st.cfg.ready) ...[
-            Text('حدّد عنوان الخادم واسم النموذج من الإعدادات للبدء.',
+            Text(L.t('حدّد عنوان الخادم واسم النموذج من الإعدادات للبدء.', 'Set the server address and model name in Settings to get started.'),
                 style: TextStyle(color: cs.onSurfaceVariant)),
             const SizedBox(height: 12),
             FilledButton.tonal(
               onPressed: _openSettings,
-              child: const Text('فتح الإعدادات'),
+              child: Text(L.t('فتح الإعدادات', 'Open Settings')),
             ),
           ] else ...[
-            Text('اقتراحات سريعة',
+            Text(L.t('اقتراحات سريعة', 'Quick suggestions'),
                 style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             for (var i = 0; i < items.length; i++)
@@ -828,13 +829,13 @@ class _ChatPageState extends State<ChatPage> {
               visualDensity: VisualDensity.compact,
               iconSize: 17,
               color: cs.onSurfaceVariant,
-              tooltip: 'نسخ',
+              tooltip: L.t('نسخ', 'Copy'),
               icon: const Icon(Icons.copy_rounded),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: m.content));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('تم النسخ'),
+                  SnackBar(
+                    content: Text(L.t('تم النسخ', 'Copied')),
                     duration: Duration(seconds: 1),
                   ),
                 );
@@ -892,8 +893,8 @@ class _ChatPageState extends State<ChatPage> {
                     keyboardType: TextInputType.multiline,
                     decoration: InputDecoration(
                       hintText: _web
-                          ? 'المهمة التي تريد تنفيذها على الويب...'
-                          : 'اكتب رسالتك أو أرفق مستنداً...',
+                          ? L.t('المهمة التي تريد تنفيذها على الويب...', 'The task you want done on the web...')
+                          : L.t('اكتب رسالتك أو أرفق مستنداً...', 'Type your message or attach a document...'),
                       isDense: true,
                       filled: false,
                       contentPadding:
@@ -906,11 +907,11 @@ class _ChatPageState extends State<ChatPage> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      circle('إرفاق', Icons.attach_file_rounded,
+                      circle(L.t('إرفاق', 'Attach'), Icons.attach_file_rounded,
                           _busy ? null : _attachSheet),
                       const SizedBox(width: 4),
                       circle(
-                        'وضع الويب (تنفيذ مهام على المواقع)',
+                        L.t('وضع الويب (تنفيذ مهام على المواقع)', 'Web mode (run tasks on websites)'),
                         Icons.public,
                         _busy ? null : () => setState(() => _web = !_web),
                         on: _web,
@@ -944,7 +945,7 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(
           children: [
             ListTile(
-              title: Text('سجل المحادثات', style: Theme.of(context).textTheme.titleLarge),
+              title: Text(L.t('سجل المحادثات', 'Chat history'), style: Theme.of(context).textTheme.titleLarge),
               trailing: IconButton(
                 icon: const Icon(Icons.add),
                 onPressed: () {
@@ -981,7 +982,8 @@ class _ChatPageState extends State<ChatPage> {
                     selectedTileColor:
                         Theme.of(context).colorScheme.secondaryContainer.withAlpha(150),
                     contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
-                    title: Text(ch.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(ch.title == 'محادثة جديدة' ? L.t('محادثة جديدة', 'New chat') : ch.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     onTap: () {
                       _stop();
                       st.select(i);
@@ -1001,8 +1003,8 @@ class _ChatPageState extends State<ChatPage> {
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.palette_outlined),
-              title: const Text('الثيمات'),
-              subtitle: const Text('ألوان التطبيق ووضع العرض'),
+              title: Text(L.t('الثيمات', 'Themes')),
+              subtitle: Text(L.t('ألوان التطبيق ووضع العرض', 'App colors and display mode')),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.of(context)
@@ -1011,7 +1013,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
             ListTile(
               leading: const Icon(Icons.tune_rounded),
-              title: const Text('الإعدادات'),
+              title: Text(L.t('الإعدادات', 'Settings')),
               onTap: () {
                 Navigator.pop(context);
                 _openSettings();

@@ -4,8 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'l10n.dart';
 
-const _welcome = 'مرحبا بك سيدي في مساعدك الشخصي';
+String get _welcome => L.en ? 'Hello Boss' : 'مرحبا بك سيدي في مساعدك الشخصي';
 
 /// مقدمة التطبيق: روبوت متحرك يلوّح بيديه للترحيب على خلفية بيضاء، مع جملة صوتية.
 class IntroPage extends StatefulWidget {
@@ -49,6 +50,8 @@ class _IntroPageState extends State<IntroPage> with TickerProviderStateMixin {
     } catch (_) {
       // الصوت اختياري: أي فشل لا يؤثر على التطبيق
     }
+    // بالإنجليزية: ملف الصوت نفسه يقول "hello boss" فلا حاجة لنطق إضافي.
+    if (L.en) return;
     await Future.delayed(const Duration(milliseconds: 1500));
     if (!mounted || _done) return;
     try {
@@ -97,12 +100,12 @@ class _IntroPageState extends State<IntroPage> with TickerProviderStateMixin {
                 const SizedBox(height: 24),
                 FadeTransition(
                   opacity: fade,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 28),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
                     child: Text(
                       _welcome,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                           color: Color(0xFF00433E),
                           fontSize: 26,
                           height: 1.5,

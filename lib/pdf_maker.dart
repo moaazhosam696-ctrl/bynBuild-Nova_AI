@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import 'data.dart';
+import 'l10n.dart';
 
 const _ch = MethodChannel('wa');
 
@@ -371,16 +372,16 @@ class PdfCard extends StatelessWidget {
   Future<void> _open(BuildContext c) async {
     final r = await OpenFilex.open(att!.path, type: 'application/pdf');
     if (r.type != ResultType.done && c.mounted) {
-      _toast(c, 'لا يوجد تطبيق لعرض ملفات PDF على جهازك.');
+      _toast(c, L.t('لا يوجد تطبيق لعرض ملفات PDF على جهازك.', 'There is no app to view PDF files on your device.'));
     }
   }
 
   Future<void> _save(BuildContext c) async {
     try {
       final w = await saveToDownloads(att!.path, att!.name);
-      if (c.mounted) _toast(c, 'تم الحفظ في التنزيلات${w.isEmpty ? '' : ': $w'}');
+      if (c.mounted) _toast(c, L.t('تم الحفظ في التنزيلات${w.isEmpty ? '' : ': $w'}', 'Saved to Downloads${w.isEmpty ? '' : ': $w'}'));
     } catch (e) {
-      if (c.mounted) _toast(c, 'تعذّر الحفظ: $e');
+      if (c.mounted) _toast(c, L.t('تعذّر الحفظ: $e', 'Could not save: $e'));
     }
   }
 
@@ -390,11 +391,11 @@ class PdfCard extends StatelessWidget {
     final name = _ready ? att!.name : pdfFileName(title);
     final String status;
     if (busy) {
-      status = 'جارٍ إنشاء ملف PDF…';
+      status = L.t('جارٍ إنشاء ملف PDF…', 'Creating the PDF…');
     } else if (_ready) {
-      status = (att!.text ?? '').isNotEmpty ? 'تم الحفظ في: ${att!.text}' : 'جاهز للفتح';
+      status = (att!.text ?? '').isNotEmpty ? L.t('تم الحفظ في: ${att!.text}', 'Saved to: ${att!.text}') : L.t('جاهز للفتح', 'Ready to open');
     } else {
-      status = 'لم يُنشأ الملف بعد';
+      status = L.t('لم يُنشأ الملف بعد', 'The file has not been created yet');
     }
     return Container(
       width: double.infinity,
@@ -445,18 +446,18 @@ class PdfCard extends StatelessWidget {
                   FilledButton.tonalIcon(
                     onPressed: () => _open(context),
                     icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label: const Text('فتح'),
+                    label: Text(L.t('فتح', 'Open')),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _save(context),
                     icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text('حفظ في التنزيلات'),
+                    label: Text(L.t('حفظ في التنزيلات', 'Save to Downloads')),
                   ),
                 ] else
                   FilledButton.tonalIcon(
                     onPressed: onGenerate,
                     icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('إنشاء الملف'),
+                    label: Text(L.t('إنشاء الملف', 'Create file')),
                   ),
               ],
             ),

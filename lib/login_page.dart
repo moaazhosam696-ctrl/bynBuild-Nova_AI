@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'auth.dart';
 import 'data.dart';
+import 'l10n.dart';
 
 class LoginPage extends StatefulWidget {
   final AppState st;
@@ -24,8 +25,8 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       final m = '$e';
       _err = m.contains('ApiException: 10') || m.contains('sign_in_failed')
-          ? 'فشل تسجيل الدخول: إعداد OAuth في Google Cloud غير مكتمل (اسم الحزمة أو بصمة SHA-1).'
-          : 'فشل تسجيل الدخول: $m';
+          ? L.t('فشل تسجيل الدخول: إعداد OAuth في Google Cloud غير مكتمل (اسم الحزمة أو بصمة SHA-1).', 'Sign-in failed: the OAuth setup in Google Cloud is incomplete (package name or SHA-1 fingerprint).')
+          : L.t('فشل تسجيل الدخول: $m', 'Sign-in failed: $m');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -62,7 +63,7 @@ class _LoginPageState extends State<LoginPage> {
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium),
                   const SizedBox(height: 8),
-                  Text('سجّل الدخول لحفظ محادثاتك ومفاتيحك مرتبطة بحسابك.',
+                  Text(L.t('سجّل الدخول لحفظ محادثاتك ومفاتيحك مرتبطة بحسابك.', 'Sign in to keep your chats and keys tied to your account.'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: cs.onSurfaceVariant)),
                   const SizedBox(height: 32),
@@ -75,12 +76,12 @@ class _LoginPageState extends State<LoginPage> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.login_rounded),
-                    label: const Text('المتابعة بحساب Google'),
+                    label: Text(L.t('المتابعة بحساب Google', 'Continue with Google')),
                   ),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _busy ? null : widget.st.skipLogin,
-                    child: const Text('تخطي الآن'),
+                    child: Text(L.t('تخطي الآن', 'Skip for now')),
                   ),
                   if (_err != null) ...[
                     const SizedBox(height: 12),

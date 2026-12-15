@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'l10n.dart';
 
 // يُحقن تلقائيًا من GitHub Actions (owner/repo).
 const githubRepo = String.fromEnvironment('GITHUB_REPO');
@@ -31,7 +32,7 @@ Future<String> currentVersion() async {
 /// يرجع null إذا كان التطبيق محدّثًا.
 Future<UpdateInfo?> checkUpdate() async {
   if (githubRepo.isEmpty) {
-    throw UpdateError('هذه النسخة لم تُبنَ عبر GitHub Actions، لذا لا يمكن فحص التحديثات.');
+    throw UpdateError(L.t('هذه النسخة لم تُبنَ عبر GitHub Actions، لذا لا يمكن فحص التحديثات.', 'This build was not made through GitHub Actions, so updates cannot be checked.'));
   }
   try {
     final r = await http.get(
@@ -39,10 +40,10 @@ Future<UpdateInfo?> checkUpdate() async {
       headers: {'Accept': 'application/vnd.github+json'},
     ).timeout(const Duration(seconds: 20));
     if (r.statusCode == 404) {
-      throw UpdateError('لا توجد إصدارات منشورة بعد (تأكد أن المستودع عام).');
+      throw UpdateError(L.t('لا توجد إصدارات منشورة بعد (تأكد أن المستودع عام).', 'No releases published yet (make sure the repository is public).'));
     }
     if (r.statusCode != 200) {
-      throw UpdateError('تعذّر فحص التحديثات (${r.statusCode}).');
+      throw UpdateError(L.t('تعذّر فحص التحديثات (${r.statusCode}).', 'Could not check for updates (${r.statusCode}).'));
     }
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     final tag = '${j['tag_name']}';
@@ -62,11 +63,11 @@ Future<UpdateInfo?> checkUpdate() async {
   } on UpdateError {
     rethrow;
   } on SocketException {
-    throw UpdateError('لا يوجد اتصال بالإنترنت.');
+    throw UpdateError(L.t('لا يوجد اتصال بالإنترنت.', 'No internet connection.'));
   } on TimeoutException {
-    throw UpdateError('انتهت مهلة الاتصال.');
+    throw UpdateError(L.t('انتهت مهلة الاتصال.', 'The connection timed out.'));
   } catch (_) {
-    throw UpdateError('تعذّر فحص التحديثات.');
+    throw UpdateError(L.t('تعذّر فحص التحديثات.', 'Could not check for updates.'));
   }
 }
 
@@ -79,7 +80,7 @@ Future<String> _download(UpdateInfo u, void Function(double) onProgress) async {
         .send(http.Request('GET', Uri.parse(u.url)))
         .timeout(const Duration(seconds: 30));
     if (res.statusCode != 200) {
-      throw UpdateError('فشل تنزيل التحديث (${res.statusCode}).');
+      throw UpdateError(L.t('فشل تنزيل التحديث (${res.statusCode}).', 'Failed to download the update (${res.statusCode}).'));
     }
     final total = res.contentLength ?? 0;
     var got = 0;
@@ -97,11 +98,11 @@ Future<String> _download(UpdateInfo u, void Function(double) onProgress) async {
   } on UpdateError {
     rethrow;
   } on SocketException {
-    throw UpdateError('انقطع الاتصال أثناء التنزيل.');
+    throw UpdateError(L.t('انقطع الاتصال أثناء التنزيل.', 'The connection dropped during the download.'));
   } on TimeoutException {
-    throw UpdateError('انتهت مهلة التنزيل.');
+    throw UpdateError(L.t('انتهت مهلة التنزيل.', 'The download timed out.'));
   } catch (_) {
-    throw UpdateError('فشل تنزيل التحديث.');
+    throw UpdateError(L.t('فشل تنزيل التحديث.', 'Failed to download the update.'));
   } finally {
     client.close();
   }
@@ -140,7 +141,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       final r = await OpenFilex.open(path, type: 'application/vnd.android.package-archive');
       if (r.type != ResultType.done) {
         throw UpdateError(
-            'تعذّر فتح المثبّت. اسمح للتطبيق بتثبيت التطبيقات من الإعدادات ثم أعد المحاولة.');
+            L.t('تعذّر فتح المثبّت. اسمح للتطبيق بتثبيت التطبيقات من الإعدادات ثم أعد المحاولة.', 'Could not open the installer. Allow the app to install apps in Settings, then try again.'));
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -155,7 +156,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final cs = Theme.of(context).colorScheme;
     final u = widget.u;
     return AlertDialog(
-      title: const Text('تحديث جديد متاح'),
+      title: Text(L.t('تحديث جديد متاح', 'A new update is available')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -180,11 +181,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('لاحقًا'),
+          child: Text(L.t('لاحقًا', 'Later')),
         ),
         FilledButton(
           onPressed: _busy ? null : _go,
-          child: Text(_err == null ? 'تحديث' : 'إعادة المحاولة'),
+          child: Text(_err == null ? L.t('تحديث', 'Update') : L.t('إعادة المحاولة', 'Retry')),
         ),
       ],
     );

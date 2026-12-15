@@ -7,6 +7,7 @@ import 'linux.dart';
 import 'device.dart';
 import 'plugins.dart';
 import 'tools.dart';
+import 'l10n.dart';
 
 class AgentResult {
   final String text;
@@ -356,11 +357,11 @@ class _AgentPageState extends State<AgentPage> {
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        title: const Text('تأكيد إجراء'),
+        title: Text(L.t('تأكيد إجراء', 'Confirm action')),
         content: Text(msg),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رفض')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('سماح')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(L.t('رفض', 'Deny'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(L.t('سماح', 'Allow'))),
         ],
       ),
     );
@@ -372,7 +373,7 @@ class _AgentPageState extends State<AgentPage> {
     _askC = c;
     _reply.clear();
     if (mounted) setState(() => _ask = msg);
-    _addLog('⏸ بانتظارك: $msg');
+    _addLog(L.t('⏸ بانتظارك: $msg', '⏸ Waiting for you: $msg'));
     return c.future;
   }
 
@@ -400,7 +401,7 @@ class _AgentPageState extends State<AgentPage> {
               uri.host.isEmpty) {
             return 'خطأ: رابط غير مسموح.';
           }
-          _addLog('↗ فتح ${uri.host}');
+          _addLog(L.t('↗ فتح ${uri.host}', '↗ Open ${uri.host}'));
           _navErr = null;
           _loading = true;
           await _wc.loadRequest(uri);
@@ -415,10 +416,10 @@ class _AgentPageState extends State<AgentPage> {
           final risky = a['confirm'] == true ||
               _sensitive.hasMatch('$d ${e['href'] ?? ''}'.toLowerCase());
           if (risky &&
-              !await _confirm('يريد الوكيل النقر على: $d\nفي الموقع: $host')) {
+              !await _confirm(L.t('يريد الوكيل النقر على: $d\nفي الموقع: $host', 'The agent wants to click: $d\nOn site: $host'))) {
             return 'رفض المستخدم هذا الإجراء. لا تكرره؛ اسأل المستخدم أو غيّر الخطة.';
           }
-          _addLog('👆 نقر «$d»');
+          _addLog(L.t('👆 نقر «$d»', '👆 Click «$d»'));
           final r = await _js(_clickJs(e['id'] as int));
           if (r != 'ok') return 'خطأ: العنصر لم يعد موجودًا.';
           await _settle();
@@ -438,7 +439,7 @@ class _AgentPageState extends State<AgentPage> {
           final submit = a['submit'] == true;
           final freeText = e['tag'] != 'input';
           if ((a['confirm'] == true || (submit && freeText)) &&
-              !await _confirm('يريد الوكيل كتابة وإرسال:\n«$txt»\nفي الموقع: $host')) {
+              !await _confirm(L.t('يريد الوكيل كتابة وإرسال:\n«$txt»\nفي الموقع: $host', 'The agent wants to type and submit:\n«$txt»\nOn site: $host'))) {
             return 'رفض المستخدم هذا الإجراء. لا تكرره؛ اسأل المستخدم أو غيّر الخطة.';
           }
           _addLog('⌨ كتابة «${txt.length > 40 ? '${txt.substring(0, 40)}…' : txt}»');
@@ -452,7 +453,7 @@ class _AgentPageState extends State<AgentPage> {
           final e = _el(a['id']);
           if (e == null) return 'خطأ: العنصر غير موجود. استخدم رقمًا من آخر حالة.';
           final v = '${a['value'] ?? ''}';
-          _addLog('☑ اختيار «$v»');
+          _addLog(L.t('☑ اختيار «$v»', '☑ Select «$v»'));
           final r = await _js(_selectJs(e['id'] as int, v));
           if (r == 'novalue') return 'خطأ: الخيار غير موجود في القائمة.';
           if (r != 'ok') return 'خطأ: القائمة غير موجودة.';
@@ -462,14 +463,14 @@ class _AgentPageState extends State<AgentPage> {
       case 'scroll':
         {
           final dir = '${a['dir']}' == 'up' ? -1 : 1;
-          _addLog(dir > 0 ? '⬇ تمرير للأسفل' : '⬆ تمرير للأعلى');
+          _addLog(dir > 0 ? L.t('⬇ تمرير للأسفل', '⬇ Scroll down') : L.t('⬆ تمرير للأعلى', '⬆ Scroll up'));
           await _js('window.scrollBy(0,${dir}*Math.round(window.innerHeight*0.8));"ok"');
           await Future<void>.delayed(const Duration(milliseconds: 600));
           return 'تم التمرير.';
         }
       case 'back':
         {
-          _addLog('↩ رجوع');
+          _addLog(L.t('↩ رجوع', '↩ Back'));
           if (await _wc.canGoBack()) {
             _loading = true;
             await _wc.goBack();
@@ -481,7 +482,7 @@ class _AgentPageState extends State<AgentPage> {
       case 'wait':
         {
           final s = (int.tryParse('${a['seconds']}') ?? 2).clamp(1, 5).toInt();
-          _addLog('⏳ انتظار $s ث');
+          _addLog(L.t('⏳ انتظار $s ث', '⏳ Wait $s s'));
           await Future<void>.delayed(Duration(seconds: s));
           return 'تم الانتظار.';
         }
@@ -497,10 +498,10 @@ class _AgentPageState extends State<AgentPage> {
           if (cmd.isEmpty) return 'خطأ: الأمر مفقود.';
           if (cmd.length > 4000) cmd = cmd.substring(0, 4000);
           if (!await LinuxEnv.installed()) {
-            if (!await _confirm('يحتاج الوكيل إلى تنزيل نظام Alpine Linux (حوالي 3 MB) وتثبيته داخل التطبيق. هل تسمح؟')) {
+            if (!await _confirm(L.t('يحتاج الوكيل إلى تنزيل نظام Alpine Linux (حوالي 3 MB) وتثبيته داخل التطبيق. هل تسمح؟', 'The agent needs to download Alpine Linux (about 3 MB) and install it inside the app. Do you allow it?'))) {
               return 'رفض المستخدم تثبيت بيئة لينكس. أكمل بدونها أو اشرح السبب.';
             }
-            _addLog('⬇ تنزيل بيئة لينكس…');
+            _addLog(L.t('⬇ تنزيل بيئة لينكس…', '⬇ Downloading the Linux environment…'));
             try {
               await LinuxEnv.install(_addLog);
             } catch (e) {
@@ -508,7 +509,7 @@ class _AgentPageState extends State<AgentPage> {
             }
           }
           if ((a['confirm'] == true || _riskyCmd.hasMatch(cmd)) &&
-              !await _confirm('يريد الوكيل تنفيذ الأمر التالي في بيئة لينكس:\n$cmd')) {
+              !await _confirm(L.t('يريد الوكيل تنفيذ الأمر التالي في بيئة لينكس:\n$cmd', 'The agent wants to run the following command in the Linux environment:\n$cmd'))) {
             return 'رفض المستخدم هذا الأمر. لا تكرره؛ اسأل المستخدم أو غيّر الخطة.';
           }
           _addLog('🐧 \$ ${cmd.length > 60 ? '${cmd.substring(0, 60)}…' : cmd}');
@@ -538,7 +539,8 @@ class _AgentPageState extends State<AgentPage> {
       final pls = Plugins.i.active;
       final sys = '$_sys${_linux ? _linuxSys : ''}${(pls.isEmpty && !Device.i.enabled) ? '' : toolsDoc(pls)}\n\nمهمة المستخدم:\n${widget.task}'
           '${widget.context.isEmpty ? '' : '\n\nسياق المحادثة السابق:\n${widget.context}'}'
-          '${userSys.isEmpty ? '' : '\n\nتعليمات عامة من المستخدم:\n$userSys'}';
+          '${userSys.isEmpty ? '' : '\n\nتعليمات عامة من المستخدم:\n$userSys'}'
+          '${L.en ? '\n\nThe app language is English: write the final answer and any messages to the user in English.' : ''}';
       final conv = <Msg>[];
       final briefs = <int, String>{};
       String? note;
@@ -559,7 +561,7 @@ class _AgentPageState extends State<AgentPage> {
         try {
           raw = await chatOnce(cfg, send, system: sys);
         } on ApiError catch (e) {
-          _finish('تعذّر إكمال المهمة: ${e.msg}');
+          _finish(L.t('تعذّر إكمال المهمة: ${e.msg}', 'Could not complete the task: ${e.msg}'));
           return;
         }
         if (_halt) return;
@@ -567,7 +569,7 @@ class _AgentPageState extends State<AgentPage> {
         final a = _parse(raw);
         if (a == null) {
           if (++bad >= 3) {
-            _finish('تعذّر إكمال المهمة: النموذج لا يلتزم بصيغة JSON المطلوبة. جرّب نموذجًا أقوى من الإعدادات.');
+            _finish(L.t('تعذّر إكمال المهمة: النموذج لا يلتزم بصيغة JSON المطلوبة. جرّب نموذجًا أقوى من الإعدادات.', 'Could not complete the task: the model does not follow the required JSON format. Try a stronger model in Settings.'));
             return;
           }
           note = 'ردّك السابق لم يكن JSON صالحًا. أعد كائن JSON واحدًا فقط.';
@@ -579,7 +581,7 @@ class _AgentPageState extends State<AgentPage> {
         final act = '${a['action']}';
         if (act == 'done') {
           final ans = '${a['answer'] ?? ''}'.trim();
-          _finish(ans.isEmpty ? 'تمت المهمة.' : ans);
+          _finish(ans.isEmpty ? L.t('تمت المهمة.', 'Task completed.') : ans);
           return;
         }
         if (act == 'ask_user') {
@@ -592,26 +594,26 @@ class _AgentPageState extends State<AgentPage> {
         rep = sig == lastSig ? rep + 1 : 0;
         lastSig = sig;
         if (rep >= 4) {
-          _finish('توقفت المهمة لأن الوكيل كرّر نفس الإجراء دون تقدّم. آخر تقدّم: $lastMemory');
+          _finish(L.t('توقفت المهمة لأن الوكيل كرّر نفس الإجراء دون تقدّم. آخر تقدّم: $lastMemory', 'The task stopped because the agent repeated the same action without progress. Last progress: $lastMemory'));
           return;
         }
         try {
           note = await _exec(a);
         } catch (e) {
-          note = 'خطأ تنفيذ: $e';
+          note = L.t('خطأ تنفيذ: $e', 'Execution error: $e');
         }
         if (rep >= 2) note = '$note تحذير: كررت نفس الإجراء دون تقدّم؛ غيّر الأسلوب.';
       }
-      _finish('بلغت الحد الأقصى للخطوات ($_maxSteps) قبل إكمال المهمة. آخر تقدّم: $lastMemory');
+      _finish(L.t('بلغت الحد الأقصى للخطوات ($_maxSteps) قبل إكمال المهمة. آخر تقدّم: $lastMemory', 'Reached the maximum number of steps ($_maxSteps) before finishing. Last progress: $lastMemory'));
     } catch (e) {
-      _finish('تعذّر إكمال المهمة: $e');
+      _finish(L.t('تعذّر إكمال المهمة: $e', 'Could not complete the task: $e'));
     }
   }
 
   void _close() {
     _stop = true;
     Navigator.of(context)
-        .pop(_result ?? const AgentResult('أُوقفت المهمة قبل اكتمالها.'));
+        .pop(_result ?? AgentResult(L.t('أُوقفت المهمة قبل اكتمالها.', 'The task was stopped before it finished.')));
   }
 
   Widget _panel() {
@@ -629,7 +631,7 @@ class _AgentPageState extends State<AgentPage> {
               ),
             ),
             const SizedBox(height: 8),
-            FilledButton(onPressed: _close, child: const Text('إضافة النتيجة للمحادثة')),
+            FilledButton(onPressed: _close, child: Text(L.t('إضافة النتيجة للمحادثة', 'Add the result to the chat'))),
           ],
         ),
       );
@@ -644,14 +646,14 @@ class _AgentPageState extends State<AgentPage> {
             const SizedBox(height: 8),
             TextField(
               controller: _reply,
-              decoration: const InputDecoration(
-                hintText: 'ردّك (اختياري)',
+              decoration: InputDecoration(
+                hintText: L.t('ردّك (اختياري)', 'Your reply (optional)'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
             ),
             const SizedBox(height: 8),
-            FilledButton(onPressed: _resume, child: const Text('تم، تابع')),
+            FilledButton(onPressed: _resume, child: Text(L.t('تم، تابع', 'Done, continue'))),
           ],
         ),
       );
@@ -693,7 +695,7 @@ class _AgentPageState extends State<AgentPage> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('وكيل الويب', style: Theme.of(context).textTheme.titleMedium),
+              Text(L.t('وكيل الويب', 'Web agent'), style: Theme.of(context).textTheme.titleMedium),
               if (host.isNotEmpty)
                 Text(host,
                     maxLines: 1,
@@ -710,7 +712,7 @@ class _AgentPageState extends State<AgentPage> {
               TextButton.icon(
                 onPressed: _close,
                 icon: const Icon(Icons.stop_circle_outlined),
-                label: const Text('إيقاف'),
+                label: Text(L.t('إيقاف', 'Stop')),
               ),
           ],
         ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'data.dart';
+import 'l10n.dart';
 
 /// بيئة لينكس (Alpine) داخل التطبيق عبر proot. يستخدمها الوكيل.
 /// الملفات الثنائية (libproot.so …) تُضاف أثناء البناء؛ إن غابت تُعتبر الميزة غير متوفرة.
@@ -78,8 +79,8 @@ class LinuxEnv {
         c.close();
       }
     }
-    if (!ok) throw ApiError('تعذّر تنزيل نظام لينكس. تحقق من الإنترنت. ($lastErr)');
-    log('📦 فك الضغط…');
+    if (!ok) throw ApiError(L.t('تعذّر تنزيل نظام لينكس. تحقق من الإنترنت. ($lastErr)', 'Could not download Linux. Check your internet. ($lastErr)'));
+    log(L.t('📦 فك الضغط…', '📦 Extracting…'));
     if (root.existsSync()) root.deleteSync(recursive: true);
     root.createSync(recursive: true);
     ProcessResult r;
@@ -99,7 +100,7 @@ class LinuxEnv {
     try {
       tgz.deleteSync();
     } catch (_) {}
-    log('✅ تم تثبيت Alpine Linux');
+    log(L.t('✅ تم تثبيت Alpine Linux', '✅ Alpine Linux installed'));
   }
 
   /// يشغّل أمرًا داخل بيئة لينكس ويعيد العملية لقراءة المخرجات مباشرة.

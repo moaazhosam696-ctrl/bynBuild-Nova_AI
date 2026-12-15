@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 import 'local.dart';
 import 'pdf_maker.dart';
+import 'l10n.dart';
 
 const textExts = [
   'txt', 'md', 'json', 'csv', 'xml', 'html', 'css', 'js', 'ts', 'py', 'dart',
@@ -151,14 +152,14 @@ const presets = <String, String>{
 };
 
 /// وسم كل مزوّد: مجاني / مدفوع، مع ملاحظة قصيرة.
-const presetInfo = <String, List<String>>{
-  'OpenRouter': ['🆓', 'مجاني مع النماذج المنتهية بـ :free (بحدود يومية). من زر القائمة اختر "المجانية فقط".'],
-  'OpenAI': ['💲', 'مدفوع: يلزم رصيد في حسابك.'],
-  'Groq': ['🆓', 'طبقة مجانية بحدود طلبات. المفتاح مجاني من console.groq.com.'],
-  'Gemini': ['🆓', 'طبقة مجانية بحدود طلبات. المفتاح من Google AI Studio.'],
-  'Cerebras': ['🆓', 'طبقة مجانية بحدود يومية. المفتاح من cloud.cerebras.ai.'],
-  'Numes': ['❔', 'غير معروف: راجع أسعار الخدمة قبل الاستخدام.'],
-  'Ollama': ['🆓', 'مجاني بالكامل: يعمل على جهازك أو شبكتك المحلية.'],
+Map<String, List<String>> get presetInfo => <String, List<String>>{
+  'OpenRouter': ['🆓', L.t('مجاني مع النماذج المنتهية بـ :free (بحدود يومية). من زر القائمة اختر "المجانية فقط".', 'Free with models ending in :free (daily limits). From the menu button choose "Free only".')],
+  'OpenAI': ['💲', L.t('مدفوع: يلزم رصيد في حسابك.', 'Paid: requires credit in your account.')],
+  'Groq': ['🆓', L.t('طبقة مجانية بحدود طلبات. المفتاح مجاني من console.groq.com.', 'Free tier with request limits. Free key from console.groq.com.')],
+  'Gemini': ['🆓', L.t('طبقة مجانية بحدود طلبات. المفتاح من Google AI Studio.', 'Free tier with request limits. Key from Google AI Studio.')],
+  'Cerebras': ['🆓', L.t('طبقة مجانية بحدود يومية. المفتاح من cloud.cerebras.ai.', 'Free tier with daily limits. Key from cloud.cerebras.ai.')],
+  'Numes': ['❔', L.t('غير معروف: راجع أسعار الخدمة قبل الاستخدام.', 'Unknown: check the service pricing before use.')],
+  'Ollama': ['🆓', L.t('مجاني بالكامل: يعمل على جهازك أو شبكتك المحلية.', 'Completely free: runs on your device or local network.')],
 };
 
 TextDirection dirOf(String s) {
@@ -187,7 +188,8 @@ Future<Att> saveAtt(String kind, String srcPath, String name) async {
   final limit = kind == 'text' ? 500 * 1024 : 20 * 1024 * 1024;
   if (len > limit) {
     throw ApiError(
-        'حجم الملف كبير جدًا (الحد ${kind == 'text' ? '500 كيلوبايت' : '20 ميجابايت'}).');
+        L.t('حجم الملف كبير جدًا (الحد ${kind == 'text' ? '500 كيلوبايت' : '20 ميجابايت'}).',
+            'The file is too large (limit ${kind == 'text' ? '500 KB' : '20 MB'}).'));
   }
   final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
   final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/att');
@@ -353,13 +355,13 @@ Map<String, String> _headers(Cfg c) => {
 ApiError _wrap(Object e) {
   if (e is ApiError) return e;
   if (e is SocketException || e is http.ClientException) {
-    return ApiError('تعذّر الاتصال. تحقق من الإنترنت أو من عنوان الخادم.');
+    return ApiError(L.t('تعذّر الاتصال. تحقق من الإنترنت أو من عنوان الخادم.', 'Could not connect. Check your internet or the server address.'));
   }
-  if (e is TimeoutException) return ApiError('انتهت مهلة الاتصال بالخادم.');
+  if (e is TimeoutException) return ApiError(L.t('انتهت مهلة الاتصال بالخادم.', 'The connection to the server timed out.'));
   if (e is FormatException || e is ArgumentError) {
-    return ApiError('عنوان الخادم غير صالح أو الاستجابة غير مفهومة.');
+    return ApiError(L.t('عنوان الخادم غير صالح أو الاستجابة غير مفهومة.', 'The server address is invalid or the response was not understood.'));
   }
-  return ApiError('خطأ: $e');
+  return ApiError(L.t('خطأ: $e', 'Error: $e'));
 }
 
 String _httpErr(int code, String body) {
@@ -372,11 +374,11 @@ String _httpErr(int code, String body) {
     }
   } catch (_) {}
   final base = switch (code) {
-    401 || 403 => 'مفتاح API غير صحيح أو لا يملك صلاحية.',
-    402 => 'انتهى الرصيد.',
-    404 => 'العنوان أو اسم النموذج غير صحيح.',
-    429 => 'تم تجاوز حد الطلبات أو انتهى الرصيد.',
-    _ => 'خطأ من الخادم ($code).',
+    401 || 403 => L.t('مفتاح API غير صحيح أو لا يملك صلاحية.', 'The API key is incorrect or lacks permission.'),
+    402 => L.t('انتهى الرصيد.', 'Credit has run out.'),
+    404 => L.t('العنوان أو اسم النموذج غير صحيح.', 'The address or model name is incorrect.'),
+    429 => L.t('تم تجاوز حد الطلبات أو انتهى الرصيد.', 'Request limit exceeded or credit has run out.'),
+    _ => L.t('خطأ من الخادم ($code).', 'Server error ($code).'),
   };
   return detail.isEmpty ? base : '$base\n$detail';
 }
@@ -393,7 +395,7 @@ Future<String> _transcribe(Cfg c, Att a) async {
   if (res.statusCode != 200) throw ApiError(_httpErr(res.statusCode, body), code: res.statusCode);
   final j = jsonDecode(body);
   final t = j is Map ? '${j['text'] ?? ''}'.trim() : '';
-  if (t.isEmpty) throw ApiError('لم يُستخرج أي نص من الملف الصوتي.');
+  if (t.isEmpty) throw ApiError(L.t('لم يُستخرج أي نص من الملف الصوتي.', 'No text was extracted from the audio file.'));
   return t;
 }
 
@@ -442,6 +444,8 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
     if (c.system.trim().isNotEmpty) c.system.trim(),
     if (withPdf) pdfHint,
     if (hasImg) imageHint,
+    if (L.en)
+      'The app language is English: reply in English unless the user writes in another language.',
   ].join('\n\n');
   final out = <Map<String, dynamic>>[
     if (sys.isNotEmpty) {'role': 'system', 'content': sys},
@@ -465,8 +469,8 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
       }
       if (c.isLocal && (a.kind == 'image' || a.kind == 'audio')) {
         throw ApiError(a.kind == 'image'
-            ? 'النماذج المحلية نصية فقط. لقراءة الصور حدّد "نموذج قراءة الصور" في الإعدادات (مثل gemini-2.0-flash).'
-            : 'النماذج المحلية نصية فقط، لا تدعم الصوت.');
+            ? L.t('النماذج المحلية نصية فقط. لقراءة الصور حدّد "نموذج قراءة الصور" في الإعدادات (مثل gemini-2.0-flash).', 'Local models are text-only. To read images, set an "image reading model" in Settings (e.g. gemini-2.0-flash).')
+            : L.t('النماذج المحلية نصية فقط، لا تدعم الصوت.', 'Local models are text-only and do not support audio.'));
       }
       if (a.kind == 'image') {
         final mime = switch (a.ext) {
@@ -489,14 +493,14 @@ Future<List<Map<String, dynamic>>> _build(Cfg c, List<Msg> history,
             'input_audio': {'data': base64Encode(await f.readAsBytes()), 'format': a.ext},
           });
         } else {
-          throw ApiError('صيغة الصوت غير مدعومة. استخدم mp3 أو wav، أو حدّد نموذج تفريغ في الإعدادات.');
+          throw ApiError(L.t('صيغة الصوت غير مدعومة. استخدم mp3 أو wav، أو حدّد نموذج تفريغ في الإعدادات.', 'Unsupported audio format. Use mp3 or wav, or set a transcription model in Settings.'));
         }
       } else if (a.kind == 'pdf' || a.kind == 'zip') {
         try {
           a.text ??= await compute(
               a.kind == 'pdf' ? _pdfText : _zipText, await f.readAsBytes());
         } catch (_) {
-          throw ApiError('تعذّر قراءة الملف "${a.name}" (قد يكون تالفًا أو مشفّرًا).');
+          throw ApiError(L.t('تعذّر قراءة الملف "${a.name}" (قد يكون تالفًا أو مشفّرًا).', 'Could not read the file "${a.name}" (it may be corrupted or encrypted).'));
         }
         final t = a.text!;
         final label = a.kind == 'pdf' ? 'ملف PDF' : 'ملف ZIP';
@@ -575,7 +579,7 @@ Stream<String> _chatStreamRaw(
     final msgs = await _build(c, history, withPdf: withPdf);
     if (c.isLocal) {
       if (!LocalRt.isRunning(c.local, c.eco)) {
-        onNotice?.call('جارٍ تحميل النموذج في الذاكرة… قد يستغرق ذلك دقيقة.');
+        onNotice?.call(L.t('جارٍ تحميل النموذج في الذاكرة… قد يستغرق ذلك دقيقة.', 'Loading the model into memory… this may take a minute.'));
       }
       await LocalRt.ensure(c.local, c.eco);
     }
@@ -634,11 +638,11 @@ Stream<String> _chatStreamRaw(
         if (started || !_rotatable(e.code) || c.keys.length < 2) rethrow;
         c.rotate();
         if (tried.contains(c.keyIdx)) {
-          throw ApiError('جُرّبت كل المفاتيح (${c.keys.length}) ولم ينجح أي منها.\n${e.msg}',
+          throw ApiError(L.t('جُرّبت كل المفاتيح (${c.keys.length}) ولم ينجح أي منها.\n${e.msg}', 'All keys (${c.keys.length}) were tried and none worked.\n${e.msg}'),
               code: e.code);
         }
         onNotice?.call(
-            'تعذّر المفتاح السابق، تم التبديل إلى المفتاح ${c.keyIdx + 1} من ${c.keys.length}.');
+            L.t('تعذّر المفتاح السابق، تم التبديل إلى المفتاح ${c.keyIdx + 1} من ${c.keys.length}.', 'The previous key failed; switched to key ${c.keyIdx + 1} of ${c.keys.length}.'));
       }
     }
   } catch (e) {
@@ -656,7 +660,7 @@ Future<List<String>> fetchModels(Cfg c) async {
     if (r.statusCode != 200) throw ApiError(_httpErr(r.statusCode, r.body), code: r.statusCode);
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     final list = j is Map ? j['data'] : j;
-    if (list is! List) throw ApiError('تعذّر قراءة قائمة النماذج.');
+    if (list is! List) throw ApiError(L.t('تعذّر قراءة قائمة النماذج.', 'Could not read the model list.'));
     final ids = list
         .map((e) => e is Map ? '${e['id'] ?? e['name'] ?? ''}' : '$e')
         .where((s) => s.isNotEmpty)

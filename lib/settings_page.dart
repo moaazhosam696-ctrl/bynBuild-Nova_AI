@@ -6,6 +6,7 @@ import 'device.dart';
 import 'plugins.dart';
 import 'update.dart';
 import 'wa_section.dart';
+import 'l10n.dart';
 
 class SettingsPage extends StatefulWidget {
   final AppState st;
@@ -78,7 +79,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final k = _key.text.trim();
     if (k.isEmpty) return;
     if (_keys.contains(k)) {
-      _snack('هذا المفتاح مضاف مسبقًا.');
+      _snack(L.t('هذا المفتاح مضاف مسبقًا.', 'This key was already added.'));
       return;
     }
     setState(() {
@@ -128,12 +129,12 @@ class _SettingsPageState extends State<SettingsPage> {
       if (a == null) return;
       await widget.st.setAccount(a);
       _syncFromState();
-      _snack('تم تسجيل الدخول: ${a.email}');
+      _snack(L.t('تم تسجيل الدخول: ${a.email}', 'Signed in: ${a.email}'));
     } catch (e) {
       final m = '$e';
       _snack(m.contains('ApiException: 10') || m.contains('sign_in_failed')
-          ? 'فشل تسجيل الدخول: تأكد من إعداد OAuth في Google Cloud (اسم الحزمة وبصمة SHA-1).'
-          : 'فشل تسجيل الدخول: $m');
+          ? L.t('فشل تسجيل الدخول: تأكد من إعداد OAuth في Google Cloud (اسم الحزمة وبصمة SHA-1).', 'Sign-in failed: check the OAuth setup in Google Cloud (package name and SHA-1 fingerprint).')
+          : L.t('فشل تسجيل الدخول: $m', 'Sign-in failed: $m'));
     } finally {
       if (mounted) setState(() => _signing = false);
     }
@@ -143,7 +144,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await googleSignOut();
     await widget.st.setAccount(null);
     _syncFromState();
-    _snack('تم تسجيل الخروج.');
+    _snack(L.t('تم تسجيل الخروج.', 'Signed out.'));
   }
 
   Widget _accountCard() {
@@ -155,7 +156,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ? const SizedBox(
                 width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.account_circle_outlined),
-        label: const Text('تسجيل الدخول بحساب Google'),
+        label: Text(L.t('تسجيل الدخول بحساب Google', 'Sign in with Google')),
       );
     }
     return Card(
@@ -167,7 +168,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(a.email, textDirection: TextDirection.ltr),
-        trailing: TextButton(onPressed: _signOut, child: const Text('خروج')),
+        trailing: TextButton(onPressed: _signOut, child: Text(L.t('خروج', 'Sign out'))),
       ),
     );
   }
@@ -177,10 +178,10 @@ class _SettingsPageState extends State<SettingsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('مفاتيح API (${_keys.length})', style: Theme.of(context).textTheme.labelLarge),
+        Text(L.t('مفاتيح API (${_keys.length})', 'API keys (${_keys.length})'), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 4),
         Text(
-          'اختر المفتاح النشط. عند انتهاء الحد أو الرصيد أو رفض المفتاح يتبدّل التطبيق تلقائيًا إلى التالي.',
+          L.t('اختر المفتاح النشط. عند انتهاء الحد أو الرصيد أو رفض المفتاح يتبدّل التطبيق تلقائيًا إلى التالي.', 'Choose the active key. When the limit or credit runs out, or a key is rejected, the app switches to the next one automatically.'),
           style: Theme.of(context)
               .textTheme
               .bodySmall
@@ -197,10 +198,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             title: Text('${i + 1}.  ${_mask(_keys[i])}',
                 textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis),
-            subtitle: i == _active ? const Text('النشط الآن') : null,
+            subtitle: i == _active ? Text(L.t('النشط الآن', 'Active now')) : null,
             onTap: () => setState(() => _active = i),
             trailing: IconButton(
-              tooltip: 'حذف',
+              tooltip: L.t('حذف', 'Delete'),
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _removeKey(i),
             ),
@@ -214,10 +215,10 @@ class _SettingsPageState extends State<SettingsPage> {
           enableSuggestions: false,
           onSubmitted: (_) => _addKey(),
           decoration: InputDecoration(
-            labelText: 'إضافة مفتاح API (اختياري للخوادم المحلية)',
+            labelText: L.t('إضافة مفتاح API (اختياري للخوادم المحلية)', 'Add an API key (optional for local servers)'),
             border: const OutlineInputBorder(),
             prefixIcon: IconButton(
-              tooltip: 'إضافة',
+              tooltip: L.t('إضافة', 'Add'),
               icon: const Icon(Icons.add_circle_outline),
               onPressed: _addKey,
             ),
@@ -245,8 +246,8 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
     setState(() {
-      _urlErr = _validUrl(c.baseUrl) ? null : 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https';
-      _modelErr = c.model.isEmpty ? 'أدخل اسم النموذج' : null;
+      _urlErr = _validUrl(c.baseUrl) ? null : L.t('أدخل عنوانًا صحيحًا يبدأ بـ http أو https', 'Enter a valid address starting with http or https');
+      _modelErr = c.model.isEmpty ? L.t('أدخل اسم النموذج', 'Enter the model name') : null;
     });
     if (_urlErr != null || _modelErr != null) return;
     LocalRt.stop();
@@ -256,7 +257,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   String _providerNote() {
-    if (_local.isNotEmpty) return '🆓 مجاني بالكامل: النموذج يعمل على جهازك بلا إنترنت.';
+    if (_local.isNotEmpty) return L.t('🆓 مجاني بالكامل: النموذج يعمل على جهازك بلا إنترنت.', '🆓 Completely free: the model runs on your device without internet.');
     final u = _url.text.trim();
     for (final e in presets.entries) {
       if (e.value == u) {
@@ -264,7 +265,7 @@ class _SettingsPageState extends State<SettingsPage> {
         if (i != null) return '${i[0]} ${i[1]}';
       }
     }
-    return 'مزوّد مخصّص: راجع أسعاره بنفسك.';
+    return L.t('مزوّد مخصّص: راجع أسعاره بنفسك.', 'Custom provider: check its pricing yourself.');
   }
 
   Future<void> _openLocal() async {
@@ -274,23 +275,23 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _ecoSection() {
-    const info = [
-      'أداء كامل: سياق 4096، أعلى استهلاك للذاكرة.',
-      'توفير: سياق 2048 وضغط ذاكرة السياق (Q8)، يوفّر ذاكرة بجودة شبه ثابتة.',
-      'أقصى توفير: سياق 1024 وضغط ذاكرة السياق (Q4) ودفعات صغيرة، لتشغيل نماذج أكبر على أجهزة ضعيفة (أبطأ وذاكرة محادثة أقصر).',
+    final info = [
+      L.t('أداء كامل: سياق 4096، أعلى استهلاك للذاكرة.', 'Full performance: 4096 context, highest memory use.'),
+      L.t('توفير: سياق 2048 وضغط ذاكرة السياق (Q8)، يوفّر ذاكرة بجودة شبه ثابتة.', 'Economy: 2048 context and context-cache compression (Q8); saves memory with nearly the same quality.'),
+      L.t('أقصى توفير: سياق 1024 وضغط ذاكرة السياق (Q4) ودفعات صغيرة، لتشغيل نماذج أكبر على أجهزة ضعيفة (أبطأ وذاكرة محادثة أقصر).', 'Maximum saving: 1024 context, context-cache compression (Q4) and small batches, to run larger models on weak devices (slower, shorter chat memory).'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('وضع الذاكرة', style: Theme.of(context).textTheme.labelLarge),
+        Text(L.t('وضع الذاكرة', 'Memory mode'), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
           child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('عادي')),
-              ButtonSegment(value: 1, label: Text('توفير')),
-              ButtonSegment(value: 2, label: Text('أقصى')),
+            segments: [
+              ButtonSegment(value: 0, label: Text(L.t('عادي', 'Normal'))),
+              ButtonSegment(value: 1, label: Text(L.t('توفير', 'Economy'))),
+              ButtonSegment(value: 2, label: Text(L.t('أقصى', 'Max'))),
             ],
             selected: {_eco},
             onSelectionChanged: (s) => setState(() => _eco = s.first),
@@ -306,14 +307,14 @@ class _SettingsPageState extends State<SettingsPage> {
         child: ListTile(
           leading: const Icon(Icons.phone_android_rounded),
           title: Text(_local, textDirection: TextDirection.ltr),
-          subtitle: const Text('نموذج محلي يعمل على جهازك بدون إنترنت'),
-          trailing: TextButton(onPressed: _openLocal, child: const Text('إدارة')),
+          subtitle: Text(L.t('نموذج محلي يعمل على جهازك بدون إنترنت', 'A local model that runs on your device without internet')),
+          trailing: TextButton(onPressed: _openLocal, child: Text(L.t('إدارة', 'Manage'))),
         ),
       );
 
   Future<void> _pickModel() async {
     if (!_validUrl(_url.text.trim())) {
-      setState(() => _urlErr = 'أدخل عنوانًا صحيحًا يبدأ بـ http أو https');
+      setState(() => _urlErr = L.t('أدخل عنوانًا صحيحًا يبدأ بـ http أو https', 'Enter a valid address starting with http or https'));
       return;
     }
     setState(() {
@@ -324,7 +325,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final list = await fetchModels(_cfg());
       if (!mounted) return;
       if (list.isEmpty) {
-        _snack('لا توجد نماذج متاحة.');
+        _snack(L.t('لا توجد نماذج متاحة.', 'No models available.'));
         return;
       }
       final hasFree = list.any((e) => e.endsWith(':free'));
@@ -341,7 +342,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   if (hasFree)
                     SwitchListTile(
-                      title: const Text('🆓 المجانية فقط (:free)'),
+                      title: Text(L.t('🆓 المجانية فقط (:free)', '🆓 Free only (:free)')),
                       value: freeOnly,
                       onChanged: (v) => set(() => freeOnly = v),
                     ),
@@ -374,7 +375,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final u = await checkUpdate();
       if (!mounted) return;
       if (u == null) {
-        _snack('أنت تستخدم أحدث إصدار.');
+        _snack(L.t('أنت تستخدم أحدث إصدار.', 'You are on the latest version.'));
       } else {
         await showUpdateDialog(context, u);
       }
@@ -393,13 +394,27 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الإعدادات')),
+      appBar: AppBar(title: Text(L.t('الإعدادات', 'Settings'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text(L.t('اللغة', 'Language'), style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'ar', label: Text('العربية')),
+              ButtonSegment(value: 'en', label: Text('English')),
+            ],
+            selected: {L.i.code},
+            onSelectionChanged: (v) async {
+              await L.i.set(v.first);
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 20),
           _accountCard(),
           const SizedBox(height: 20),
-          Text('المزوّد', style: Theme.of(context).textTheme.labelLarge),
+          Text(L.t('المزوّد', 'Provider'), style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -416,7 +431,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ChoiceChip(
                 avatar: const Icon(Icons.phone_android_rounded, size: 18),
-                label: const Text('🆓 محلي'),
+                label: Text(L.t('🆓 محلي', '🆓 Local')),
                 selected: _local.isNotEmpty,
                 onSelected: (_) => _openLocal(),
               ),
@@ -432,7 +447,7 @@ class _SettingsPageState extends State<SettingsPage> {
             keyboardType: TextInputType.url,
             textDirection: TextDirection.ltr,
             decoration: InputDecoration(
-              labelText: 'عنوان الخادم (Base URL)',
+              labelText: L.t('عنوان الخادم (Base URL)', 'Server address (Base URL)'),
               border: const OutlineInputBorder(),
               errorText: _urlErr,
             ),
@@ -445,7 +460,7 @@ class _SettingsPageState extends State<SettingsPage> {
             textDirection: TextDirection.ltr,
             autocorrect: false,
             decoration: InputDecoration(
-              labelText: 'النموذج',
+              labelText: L.t('النموذج', 'Model'),
               border: const OutlineInputBorder(),
               errorText: _modelErr,
               suffixIcon: _loading
@@ -458,7 +473,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     )
                   : IconButton(
-                      tooltip: 'جلب قائمة النماذج',
+                      tooltip: L.t('جلب قائمة النماذج', 'Fetch model list'),
                       icon: const Icon(Icons.list_rounded),
                       onPressed: _pickModel,
                     ),
@@ -469,10 +484,10 @@ class _SettingsPageState extends State<SettingsPage> {
             controller: _stt,
             textDirection: TextDirection.ltr,
             autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'نموذج تفريغ الصوت (اختياري)',
+            decoration: InputDecoration(
+              labelText: L.t('نموذج تفريغ الصوت (اختياري)', 'Transcription model (optional)'),
               helperText:
-                  'مثل whisper-1 (OpenAI) أو whisper-large-v3 (Groq). إن تُرك فارغًا يُرسل الصوت كما هو (mp3 / wav) للنماذج التي تدعمه.',
+                  L.t('مثل whisper-1 (OpenAI) أو whisper-large-v3 (Groq). إن تُرك فارغًا يُرسل الصوت كما هو (mp3 / wav) للنماذج التي تدعمه.', 'E.g. whisper-1 (OpenAI) or whisper-large-v3 (Groq). If left empty, audio is sent as-is (mp3 / wav) to models that support it.'),
               helperMaxLines: 3,
               border: OutlineInputBorder(),
             ),
@@ -488,13 +503,13 @@ class _SettingsPageState extends State<SettingsPage> {
             controller: _sys,
             minLines: 2,
             maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'تعليمات النظام (اختياري)',
+            decoration: InputDecoration(
+              labelText: L.t('تعليمات النظام (اختياري)', 'System instructions (optional)'),
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 16),
-          Text('درجة الإبداع: ${_temp.toStringAsFixed(1)}',
+          Text(L.t('درجة الإبداع: ${_temp.toStringAsFixed(1)}', 'Creativity: ${_temp.toStringAsFixed(1)}'),
               style: Theme.of(context).textTheme.labelLarge),
           Slider(
             value: _temp,
@@ -505,14 +520,14 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => setState(() => _temp = v),
           ),
           const SizedBox(height: 8),
-          FilledButton(onPressed: _save, child: const Text('حفظ')),
+          FilledButton(onPressed: _save, child: Text(L.t('حفظ', 'Save'))),
           const SizedBox(height: 24),
           const Divider(),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.extension_rounded),
-            title: const Text('الإضافات (Plugins)'),
-            subtitle: const Text('ربط GitHub والاستضافات ليستخدمها الوكيل'),
+            title: Text(L.t('الإضافات (Plugins)', 'Plugins')),
+            subtitle: Text(L.t('ربط GitHub والاستضافات ليستخدمها الوكيل', 'Connect GitHub and hosting services for the agent to use')),
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const PluginsPage())),
@@ -520,23 +535,23 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.smartphone_rounded),
-            title: const Text('التحكم في الهاتف'),
-            subtitle: const Text('السماح للمساعد بتعديل الملفات وفتح التطبيقات (بموافقتك)'),
+            title: Text(L.t('التحكم في الهاتف', 'Phone control')),
+            subtitle: Text(L.t('السماح للمساعد بتعديل الملفات وفتح التطبيقات (بموافقتك)', 'Let the assistant edit files and open apps (with your approval)')),
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const DevicePage())),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('التحديثات'),
-            subtitle: Text('الإصدار الحالي: $_ver', textDirection: TextDirection.ltr),
+            title: Text(L.t('التحديثات', 'Updates')),
+            subtitle: Text(L.t('الإصدار الحالي: $_ver', 'Current version: $_ver'), textDirection: TextDirection.ltr),
             trailing: _checking
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : OutlinedButton(onPressed: _checkUpdate, child: const Text('تحقق')),
+                : OutlinedButton(onPressed: _checkUpdate, child: Text(L.t('تحقق', 'Check'))),
           ),
           const WaSection(),
         ],

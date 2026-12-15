@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'data.dart';
 import 'device.dart';
 import 'plugins.dart';
+import 'l10n.dart';
 
 typedef Confirm = Future<bool> Function(String msg);
 
@@ -140,7 +141,7 @@ Future<String> _call(Map<String, dynamic> a, Confirm confirm, void Function(Stri
   final j = _jsonOf(r);
   final id = j == null ? null : j['call_id'];
   if (_okHttp(r) && id != null) {
-    log('📞 مكالمة إلى $num (call_id: $id)');
+    log(L.t('📞 مكالمة إلى $num (call_id: $id)', '📞 Call to $num (call_id: $id)'));
     return 'تم بدء المكالمة. call_id=$id\nاستخدم call_status لمتابعتها أو أخبر المستخدم بالرقم.';
   }
   log('📞 تعذّر بدء المكالمة إلى $num ← ${r.split('\n').first}');
@@ -179,7 +180,7 @@ Future<String> _dial(Map<String, dynamic> a, void Function(String) log) async {
   if (!RegExp(r'^[+0-9*#]{3,20}$').hasMatch(n)) return 'خطأ: رقم غير صالح.';
   try {
     await _ch.invokeMethod('dial', {'number': n});
-    log('📞 فتح الاتصال بالرقم $n');
+    log(L.t('📞 فتح الاتصال بالرقم $n', '📞 Open dialer for $n'));
     return 'تم فتح تطبيق الاتصال؛ على المستخدم الضغط على زر الاتصال بنفسه.';
   } catch (e) {
     return 'خطأ: تعذّر فتح تطبيق الاتصال.';
@@ -290,11 +291,11 @@ Stream<String> chatWithTools(
         }
         result = 'خطأ: كتلة الأداة ليست JSON صالحًا. أعدها بالصيغة الصحيحة أو أجب بدونها.';
       } else {
-        onNotice?.call('🔌 جارٍ تنفيذ الأداة…');
+        onNotice?.call(L.t('🔌 جارٍ تنفيذ الأداة…', '🔌 Running the tool…'));
         try {
           result = await runTool(a, confirm, logs.add);
         } catch (e) {
-          result = 'خطأ تنفيذ: $e';
+          result = L.t('خطأ تنفيذ: $e', 'Execution error: $e');
         }
       }
       msgs.add(Msg('assistant', sent));

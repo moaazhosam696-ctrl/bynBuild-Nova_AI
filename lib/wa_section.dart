@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n.dart';
 
 class WaSection extends StatefulWidget {
   const WaSection({super.key});
@@ -87,11 +88,11 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
       children: [
         const SizedBox(height: 8),
         const Divider(),
-        Text('واتساب', style: Theme.of(context).textTheme.titleMedium),
+        Text(L.t('واتساب', 'WhatsApp'), style: Theme.of(context).textTheme.titleMedium),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('الرد التلقائي في الخلفية'),
-          subtitle: const Text('يرد النموذج نيابةً عنك على الرسائل الواردة'),
+          title: Text(L.t('الرد التلقائي في الخلفية', 'Automatic background reply')),
+          subtitle: Text(L.t('يرد النموذج نيابةً عنك على الرسائل الواردة', 'The model replies on your behalf to incoming messages')),
           value: _on,
           onChanged: (v) async {
             setState(() => _on = v);
@@ -101,8 +102,8 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('الرد على جميع من يراسلني'),
-          subtitle: const Text('كل المحادثات الفردية، دون المجموعات'),
+          title: Text(L.t('الرد على جميع من يراسلني', 'Reply to everyone who messages me')),
+          subtitle: Text(L.t('كل المحادثات الفردية، دون المجموعات', 'All individual chats, no groups')),
           value: _all,
           onChanged: (v) async {
             setState(() => _all = v);
@@ -122,10 +123,10 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
               final p = await SharedPreferences.getInstance();
               await p.setString('wa_allowed', v);
             },
-            decoration: const InputDecoration(
-              labelText: 'الرد على هذه الأرقام فقط',
+            decoration: InputDecoration(
+              labelText: L.t('الرد على هذه الأرقام فقط', 'Reply to these numbers only'),
               hintText: '+966501234567',
-              helperText: 'بالصيغة الدولية، افصل بين الأرقام بفاصلة أو سطر جديد.',
+              helperText: L.t('بالصيغة الدولية، افصل بين الأرقام بفاصلة أو سطر جديد.', 'In international format; separate numbers with a comma or a new line.'),
               helperMaxLines: 2,
               border: OutlineInputBorder(),
             ),
@@ -141,27 +142,33 @@ class _WaSectionState extends State<WaSection> with WidgetsBindingObserver {
               final p = await SharedPreferences.getInstance();
               await p.setString('wa_block', v);
             },
-            decoration: const InputDecoration(
-              labelText: 'أرقام مستثناة (لا يُرد عليها)',
+            decoration: InputDecoration(
+              labelText: L.t('أرقام مستثناة (لا يُرد عليها)', 'Excluded numbers (no reply)'),
               hintText: '+966501234567',
-              helperText: 'اختياري. افصل بين الأرقام بفاصلة أو سطر جديد.',
+              helperText: L.t('اختياري. افصل بين الأرقام بفاصلة أو سطر جديد.', 'Optional. Separate numbers with a comma or a new line.'),
               helperMaxLines: 2,
               border: OutlineInputBorder(),
             ),
           ),
         const SizedBox(height: 8),
-        _row('وصول الإشعارات (مطلوب)', _access ? 'مفعّل' : 'غير مفعّل', 'فتح الإعدادات',
+        _row(L.t('وصول الإشعارات (مطلوب)', 'Notification access (required)'), _access ? L.t('مفعّل', 'Enabled') : L.t('غير مفعّل', 'Not enabled'), L.t('فتح الإعدادات', 'Open Settings'),
             () => _call('settings')),
-        _row('إذن جهات الاتصال', _contacts ? 'ممنوح' : 'غير ممنوح', 'منح',
+        _row(L.t('إذن جهات الاتصال', 'Contacts permission'), _contacts ? L.t('ممنوح', 'Granted') : L.t('غير ممنوح', 'Not granted'), L.t('منح', 'Grant'),
             _requestContacts),
-        _row('الاستثناء من توفير البطارية', 'لضمان استمرار العمل في الخلفية', 'فتح',
+        _row(L.t('الاستثناء من توفير البطارية', 'Battery optimization exemption'), L.t('لضمان استمرار العمل في الخلفية', 'To keep it working in the background'), L.t('فتح', 'Open'),
             () => _call('battery')),
         Text(
-          'لا حاجة لإدخال رقمك: التطبيق يعمل على واتساب المثبّت في هذا الهاتف. '
-          'إذا كان الرقم محفوظًا في جهات الاتصال باسم، امنح إذن جهات الاتصال ليتعرّف التطبيق على الاسم '
-          'الظاهر في إشعار واتساب. يرد التطبيق عبر إشعارات واتساب ولا يستخدم واجهته الرسمية، '
-          'ويرد على المحادثات الفردية فقط، بحد أقصى 6 ردود لكل محادثة كل 10 دقائق. تُرسل نصوص الرسائل التي يُرد عليها إلى مزوّد النموذج. '
-          'إن لم تتمكن من تفعيل الوصول في أندرويد 13 فما فوق: معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة.',
+          L.t(
+              'لا حاجة لإدخال رقمك: التطبيق يعمل على واتساب المثبّت في هذا الهاتف. '
+              'إذا كان الرقم محفوظًا في جهات الاتصال باسم، امنح إذن جهات الاتصال ليتعرّف التطبيق على الاسم '
+              'الظاهر في إشعار واتساب. يرد التطبيق عبر إشعارات واتساب ولا يستخدم واجهته الرسمية، '
+              'ويرد على المحادثات الفردية فقط، بحد أقصى 6 ردود لكل محادثة كل 10 دقائق. تُرسل نصوص الرسائل التي يُرد عليها إلى مزوّد النموذج. '
+              'إن لم تتمكن من تفعيل الوصول في أندرويد 13 فما فوق: معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة.',
+              'No need to enter your number: the app works with the WhatsApp installed on this phone. '
+              'If the number is saved in your contacts under a name, grant the contacts permission so the app can recognize the name '
+              'shown in the WhatsApp notification. The app replies through WhatsApp notifications and does not use its official interface, '
+              'replies to individual chats only, with at most 6 replies per chat every 10 minutes. The text of messages that get a reply is sent to the model provider. '
+              'If you cannot enable access on Android 13 or later: App info ← ⋮ ← Allow restricted settings.'),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 16),

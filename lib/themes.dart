@@ -1,22 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n.dart';
 
 /// ثيم جاهز: اسم + لون أساسي. الثيم "default" يستخدم الألوان المصمّمة يدويًا في main.dart.
 class AppThemeDef {
-  final String id, name;
+  final String id;
   final Color seed;
-  const AppThemeDef(this.id, this.name, this.seed);
+  final String nameAr, nameEn;
+  const AppThemeDef(this.id, this.nameAr, this.nameEn, this.seed);
+  String get name => L.en ? nameEn : nameAr;
 }
 
 const kThemes = <AppThemeDef>[
-  AppThemeDef('default', 'غابي (الافتراضي)', Color(0xFF00433E)),
-  AppThemeDef('ocean', 'محيط', Color(0xFF0B6BCB)),
-  AppThemeDef('royal', 'بنفسجي ملكي', Color(0xFF6A3DB8)),
-  AppThemeDef('rose', 'وردي', Color(0xFFC2185B)),
-  AppThemeDef('sunset', 'غروب', Color(0xFFE65100)),
-  AppThemeDef('emerald', 'زمردي', Color(0xFF1B8A5A)),
-  AppThemeDef('gold', 'ذهبي', Color(0xFFA67C00)),
-  AppThemeDef('graphite', 'رمادي فحمي', Color(0xFF455A64)),
+  AppThemeDef('default', 'غابي (الافتراضي)', 'Forest (default)', Color(0xFF00433E)),
+  AppThemeDef('ocean', 'محيط', 'Ocean', Color(0xFF0B6BCB)),
+  AppThemeDef('royal', 'بنفسجي ملكي', 'Royal purple', Color(0xFF6A3DB8)),
+  AppThemeDef('rose', 'وردي', 'Rose', Color(0xFFC2185B)),
+  AppThemeDef('sunset', 'غروب', 'Sunset', Color(0xFFE65100)),
+  AppThemeDef('emerald', 'زمردي', 'Emerald', Color(0xFF1B8A5A)),
+  AppThemeDef('gold', 'ذهبي', 'Gold', Color(0xFFA67C00)),
+  AppThemeDef('graphite', 'رمادي فحمي', 'Charcoal', Color(0xFF455A64)),
 ];
 
 /// حالة الثيم العامة (تُحفظ على مستوى الجهاز).
@@ -72,32 +75,32 @@ class ThemesPage extends StatelessWidget {
         final cs = Theme.of(context).colorScheme;
         final dark = Theme.of(context).brightness;
         return Scaffold(
-          appBar: AppBar(title: const Text('الثيمات')),
+          appBar: AppBar(title: Text(L.t('الثيمات', 'Themes'))),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text('وضع العرض', style: Theme.of(context).textTheme.titleMedium),
+              Text(L.t('وضع العرض', 'Display mode'), style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 10),
               SegmentedButton<ThemeMode>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                       value: ThemeMode.system,
                       icon: Icon(Icons.brightness_auto_rounded),
-                      label: Text('تلقائي')),
+                      label: Text(L.t('تلقائي', 'Auto'))),
                   ButtonSegment(
                       value: ThemeMode.light,
                       icon: Icon(Icons.light_mode_rounded),
-                      label: Text('فاتح')),
+                      label: Text(L.t('فاتح', 'Light'))),
                   ButtonSegment(
                       value: ThemeMode.dark,
                       icon: Icon(Icons.dark_mode_rounded),
-                      label: Text('داكن')),
+                      label: Text(L.t('داكن', 'Dark'))),
                 ],
                 selected: {tc.mode},
                 onSelectionChanged: (s) => tc.setMode(s.first),
               ),
               const SizedBox(height: 24),
-              Text('اختر ثيمًا', style: Theme.of(context).textTheme.titleMedium),
+              Text(L.t('اختر ثيمًا', 'Choose a theme'), style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 10),
               GridView.count(
                 crossAxisCount: 2,
