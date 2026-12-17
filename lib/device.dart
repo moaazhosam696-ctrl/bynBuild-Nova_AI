@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'tools.dart' show Confirm;
 import 'l10n.dart';
+import 'glass.dart';
 
 const _ch = MethodChannel('wa');
 const _maxText = 2 * 1024 * 1024; // أكبر ملف نصي يمكن كتابته/تعديله
@@ -698,7 +699,7 @@ class _DevicePageState extends State<DevicePage> with WidgetsBindingObserver {
 
   Future<void> _undoLast() async {
     final r = await runDeviceTool({'action': 'undo'}, (m) async {
-      final ok = await showDialog<bool>(
+      final ok = await glassDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: Text(L.t('تأكيد', 'Confirm')),

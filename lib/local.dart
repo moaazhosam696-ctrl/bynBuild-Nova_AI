@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'data.dart';
 import 'l10n.dart';
+import 'glass.dart';
 
 const localPort = 8187;
 const localBase = 'http://127.0.0.1:$localPort/v1';
@@ -443,7 +444,7 @@ class _LocalPageState extends State<LocalPage> {
 
   Future<void> _delete(File f) async {
     final n = LocalRt.nameOf(f);
-    final ok = await showDialog<bool>(
+    final ok = await glassDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: Text(L.t('حذف النموذج', 'Delete model')),
@@ -469,7 +470,7 @@ class _LocalPageState extends State<LocalPage> {
       _snack(L.t('هناك عملية ضغط جارية.', 'A compression is already in progress.'));
       return;
     }
-    final t = await showModalBottomSheet<String>(
+    final t = await glassSheet<String>(
       context: context,
       builder: (_) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

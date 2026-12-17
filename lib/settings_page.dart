@@ -7,6 +7,7 @@ import 'plugins.dart';
 import 'update.dart';
 import 'wa_section.dart';
 import 'l10n.dart';
+import 'glass.dart';
 
 class SettingsPage extends StatefulWidget {
   final AppState st;
@@ -355,7 +356,7 @@ class _SettingsPageState extends State<SettingsPage> {
       }
       final hasFree = list.any((e) => e.endsWith(':free'));
       var freeOnly = hasFree && _url.text.contains('openrouter');
-      final picked = await showModalBottomSheet<String>(
+      final picked = await glassSheet<String>(
         context: context,
         isScrollControlled: true,
         builder: (_) => StatefulBuilder(

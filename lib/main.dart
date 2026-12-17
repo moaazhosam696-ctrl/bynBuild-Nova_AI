@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'chat_page.dart';
 import 'data.dart';
+import 'glass.dart';
 import 'intro_page.dart';
 import 'l10n.dart';
 import 'local.dart';
@@ -88,9 +89,24 @@ const _darkScheme = ColorScheme(
 
 ThemeData _theme(Brightness b) {
   final tc = ThemeController.i;
-  final cs = tc.id == 'default'
-      ? (b == Brightness.dark ? _darkScheme : _lightScheme)
-      : tc.seeded(tc.def, b);
+  final dark = b == Brightness.dark;
+  final base = tc.id == 'default' ? (dark ? _darkScheme : _lightScheme) : tc.seeded(tc.def, b);
+  final fill = glassFill(b), line = glassBorder(b);
+  final cs = base.copyWith(
+    surfaceContainerLowest: fill,
+    surfaceContainerLow: fill,
+    surfaceContainer: fill,
+    surfaceContainerHigh: fill,
+    surfaceContainerHighest: fill,
+    outlineVariant: line,
+    onSurfaceVariant: dark ? const Color(0xFFA8A8A8) : const Color(0xFF7A7A7A),
+  );
+  // القوائم المنبثقة والنوافذ تحتاج تعتيمًا أعلى لتبقى مقروءة
+  final solid = dark ? const Color(0xFF222423) : const Color(0xFFF7F6F4);
+  final r24 = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(kGlassRadius),
+    side: BorderSide(color: line),
+  );
   final r16 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
   OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -99,30 +115,44 @@ ThemeData _theme(Brightness b) {
   return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
-    scaffoldBackgroundColor: cs.surface,
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: solid,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: GlassTransitions()},
+    ),
     appBarTheme: AppBarTheme(
       scrolledUnderElevation: 0,
       centerTitle: false,
-      backgroundColor: cs.surface,
+      backgroundColor: fill,
       surfaceTintColor: Colors.transparent,
-      shape: Border(bottom: BorderSide(color: cs.outlineVariant.withAlpha(120))),
+      shape: Border(bottom: BorderSide(color: line)),
     ),
-    drawerTheme: DrawerThemeData(
-      shape: const RoundedRectangleBorder(),
-      backgroundColor: cs.surface,
+    drawerTheme: const DrawerThemeData(
+      elevation: 0,
+      shape: RoundedRectangleBorder(),
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
+      scrimColor: Color(0x1F000000),
     ),
+    cardTheme: CardTheme(color: fill, elevation: 0, shape: r24),
+    dialogTheme: DialogTheme(
+      backgroundColor: dark ? const Color(0xB3202221) : const Color(0x99FFFFFF),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: r24,
+    ),
+    popupMenuTheme: PopupMenuThemeData(color: solid),
+    menuTheme: MenuThemeData(style: MenuStyle(backgroundColor: WidgetStatePropertyAll(solid))),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
-    bottomSheetTheme: BottomSheetThemeData(
-      showDragHandle: true,
-      backgroundColor: cs.surface,
+    bottomSheetTheme: const BottomSheetThemeData(
+      showDragHandle: false,
+      elevation: 0,
+      modalElevation: 0,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
     ),
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),

@@ -8,6 +8,7 @@ import 'device.dart';
 import 'plugins.dart';
 import 'tools.dart';
 import 'l10n.dart';
+import 'glass.dart';
 
 class AgentResult {
   final String text;
@@ -353,7 +354,7 @@ class _AgentPageState extends State<AgentPage> {
 
   Future<bool> _confirm(String msg) async {
     if (!mounted) return false;
-    final r = await showDialog<bool>(
+    final r = await glassDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(

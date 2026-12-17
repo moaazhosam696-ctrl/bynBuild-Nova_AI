@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'agent_page.dart';
 import 'tools.dart';
 import 'data.dart';
+import 'glass.dart';
 import 'themes.dart';
 import 'pdf_maker.dart';
 import 'settings_page.dart';
@@ -78,11 +79,10 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Widget _modelChip(ColorScheme cs) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final label = st.cfg.ready ? (st.cfg.isLocal ? st.cfg.local : st.cfg.model) : L.t('اختر نموذجًا', 'Choose a model');
     return Material(
-      color: dark ? const Color(0xFF3F4947) : const Color(0xFFDAE5E2),
-      shape: const StadiumBorder(),
+      color: cs.surfaceContainerLow,
+      shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: _openSettings,
@@ -123,7 +123,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<bool> _confirmTool(String msg) async {
     if (!mounted) return false;
-    final r = await showDialog<bool>(
+    final r = await glassDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
@@ -416,7 +416,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _attachSheet() {
-    showModalBottomSheet<void>(
+    glassSheet<void>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -807,7 +807,7 @@ class _ChatPageState extends State<ChatPage> {
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
         decoration: BoxDecoration(
           color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(kGlassRadius),
           border: Border.all(color: cs.outlineVariant),
         ),
         child: Column(
@@ -862,26 +862,17 @@ class _ChatPageState extends State<ChatPage> {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.surface,
-        border: Border(top: BorderSide(color: cs.outlineVariant.withAlpha(120))),
-      ),
-      child: SafeArea(
-        top: false,
+    return SafeArea(
+      top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_pending.isNotEmpty) _pendingBar(),
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Glass(
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: cs.outlineVariant),
-              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -933,15 +924,18 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
             ),
+            ),
+            ),
           ],
         ),
-      ),
     );
   }
 
   Widget _drawer() {
     return Drawer(
-      child: SafeArea(
+      child: Glass(
+        radius: const BorderRadiusDirectional.horizontal(end: Radius.circular(kGlassRadius)),
+        child: SafeArea(
         child: Column(
           children: [
             ListTile(
@@ -1021,6 +1015,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

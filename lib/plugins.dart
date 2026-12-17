@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'l10n.dart';
+import 'glass.dart';
 
 /// إضافة = اتصال بواجهة API لخدمة خارجية (GitHub، استضافات…) يستخدمه الوكيل.
 class Plugin {
@@ -318,7 +319,7 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   Future<void> _add() async {
-    final pick = await showModalBottomSheet<PluginTpl?>(
+    final pick = await glassSheet<PluginTpl?>(
       context: context,
       isScrollControlled: true,
       builder: (_) => SafeArea(
@@ -347,7 +348,7 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   Future<void> _delete(Plugin p) async {
-    final ok = await showDialog<bool>(
+    final ok = await glassDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: Text(L.t('حذف الإضافة', 'Delete plugin')),
@@ -524,7 +525,7 @@ class _PluginEditPageState extends State<PluginEditPage> {
     final r = await pluginCall(p, 'GET', p.test.startsWith('/') ? p.test : '/${p.test}');
     if (!mounted) return;
     setState(() => _testing = false);
-    showDialog<void>(
+    glassDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
         title: Text(L.t('نتيجة الاختبار', 'Test result')),

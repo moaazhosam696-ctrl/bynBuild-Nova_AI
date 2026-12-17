@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'l10n.dart';
+import 'glass.dart';
 
 // يُحقن تلقائيًا من GitHub Actions (owner/repo).
 const githubRepo = String.fromEnvironment('GITHUB_REPO');
@@ -109,7 +110,7 @@ Future<String> _download(UpdateInfo u, void Function(double) onProgress) async {
 }
 
 Future<void> showUpdateDialog(BuildContext context, UpdateInfo u) {
-  return showDialog<void>(
+  return glassDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _UpdateDialog(u),
