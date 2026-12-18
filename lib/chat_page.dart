@@ -43,16 +43,24 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        final u = await checkUpdate();
-        if (u != null && mounted) await showUpdateDialog(context, u);
-      } catch (_) {}
-    });
+    AutoUpdater.i.addListener(_onUpd);
+    AutoUpdater.i.start();
+  }
+
+  int? _promptedUpd;
+
+  void _onUpd() {
+    final a = AutoUpdater.i;
+    final u = a.ready;
+    final path = a.readyPath;
+    if (!mounted || !a.enabled || u == null || path == null || _promptedUpd == u.build) return;
+    _promptedUpd = u.build;
+    showReadyUpdateDialog(context, u, path);
   }
 
   @override
   void dispose() {
+    AutoUpdater.i.removeListener(_onUpd);
     _sub?.cancel();
     _tick?.cancel();
     _ctl.dispose();

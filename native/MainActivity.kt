@@ -162,6 +162,17 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "scheduleUpdate" -> {
+                        val repo = call.argument<String>("repo") ?: ""
+                        val on = call.argument<Boolean>("enabled") ?: false
+                        if (on && Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 77)
+                        }
+                        UpdateWorker.schedule(applicationContext, repo, on)
+                        result.success(true)
+                    }
                     "speak" -> {
                         val text = call.argument<String>("text")
                         if (text.isNullOrBlank()) result.success(false) else speakArabic(text, result)

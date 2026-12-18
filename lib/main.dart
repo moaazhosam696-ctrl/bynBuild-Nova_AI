@@ -91,16 +91,20 @@ ThemeData _theme(Brightness b) {
   final tc = ThemeController.i;
   final dark = b == Brightness.dark;
   final base = tc.id == 'default' ? (dark ? _darkScheme : _lightScheme) : tc.seeded(tc.def, b);
-  final fill = glassFill(b), line = glassBorder(b);
-  final cs = base.copyWith(
-    surfaceContainerLowest: fill,
-    surfaceContainerLow: fill,
-    surfaceContainer: fill,
-    surfaceContainerHigh: fill,
-    surfaceContainerHighest: fill,
-    outlineVariant: line,
-    onSurfaceVariant: dark ? const Color(0xFFA8A8A8) : const Color(0xFF7A7A7A),
-  );
+  final on = tc.glass;
+  final fill = on ? glassFill(b) : base.surfaceContainer;
+  final line = on ? glassBorder(b) : base.outlineVariant;
+  final cs = !on
+      ? base
+      : base.copyWith(
+          surfaceContainerLowest: fill,
+          surfaceContainerLow: fill,
+          surfaceContainer: fill,
+          surfaceContainerHigh: fill,
+          surfaceContainerHighest: fill,
+          outlineVariant: line,
+          onSurfaceVariant: dark ? const Color(0xFFA8A8A8) : const Color(0xFF7A7A7A),
+        );
   // القوائم المنبثقة والنوافذ تحتاج تعتيمًا أعلى لتبقى مقروءة
   final solid = dark ? const Color(0xFF222423) : const Color(0xFFF7F6F4);
   final r24 = RoundedRectangleBorder(
@@ -136,7 +140,9 @@ ThemeData _theme(Brightness b) {
     ),
     cardTheme: CardTheme(color: fill, elevation: 0, shape: r24),
     dialogTheme: DialogTheme(
-      backgroundColor: dark ? const Color(0xB3202221) : const Color(0x99FFFFFF),
+      backgroundColor: !on
+          ? base.surfaceContainerHigh
+          : (dark ? const Color(0xB3202221) : const Color(0x99FFFFFF)),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: r24,

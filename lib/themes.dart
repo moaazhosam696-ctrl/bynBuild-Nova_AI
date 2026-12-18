@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'l10n.dart';
+import 'wallpapers.dart';
 
 /// ثيم جاهز: اسم + لون أساسي. الثيم "default" يستخدم الألوان المصمّمة يدويًا في main.dart.
 class AppThemeDef {
@@ -29,6 +33,12 @@ class ThemeController extends ChangeNotifier {
 
   String id = 'default';
   ThemeMode mode = ThemeMode.system;
+  bool glass = true; // الوضع الزجاجي (اختياري)
+  String wall = 'none'; // none | custom | معرّف خلفية جاهزة
+  double dim = 0.35; // تعتيم/تفتيح الخلفية لتبقى الكتابة مقروءة
+  String? customPath;
+
+  WallDef? get wallDef => wallById(wall);
 
   AppThemeDef get def => kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
 
@@ -38,7 +48,59 @@ class ThemeController extends ChangeNotifier {
       id = p.getString('theme_id') ?? 'default';
       final m = p.getString('theme_mode') ?? 'system';
       mode = ThemeMode.values.firstWhere((e) => e.name == m, orElse: () => ThemeMode.system);
+      glass = p.getBool('glass_on') ?? true;
+      wall = p.getString('wall_id') ?? 'none';
+      dim = (p.getDouble('wall_dim') ?? 0.35).clamp(0.0, 0.8);
+      customPath = p.getString('wall_custom');
+      if (wall == 'custom' && (customPath == null || !File(customPath!).existsSync())) wall = 'none';
+      if (wall != 'none' && wall != 'custom' && wallDef == null) wall = 'none';
     } catch (_) {}
+  }
+
+  Future<void> setGlass(bool v) async {
+    glass = v;
+    notifyListeners();
+    try {
+      (await SharedPreferences.getInstance()).setBool('glass_on', v);
+    } catch (_) {}
+  }
+
+  Future<void> setWall(String v) async {
+    wall = v;
+    notifyListeners();
+    try {
+      (await SharedPreferences.getInstance()).setString('wall_id', v);
+    } catch (_) {}
+  }
+
+  Future<void> setDim(double v) async {
+    dim = v.clamp(0.0, 0.8);
+    notifyListeners();
+    try {
+      (await SharedPreferences.getInstance()).setDouble('wall_dim', dim);
+    } catch (_) {}
+  }
+
+  /// يختار صورة من المعرض ويجعلها خلفية. يعيد نص الخطأ إن فشل، أو null عند النجاح/الإلغاء.
+  Future<String?> pickCustom() async {
+    try {
+      final x = await ImagePicker()
+          .pickImage(source: ImageSource.gallery, maxWidth: 1920, maxHeight: 1920, imageQuality: 88);
+      if (x == null) return null;
+      final dir = await getApplicationDocumentsDirectory();
+      final dest = '${dir.path}/wall_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await File(x.path).copy(dest);
+      final old = customPath;
+      customPath = dest;
+      try {
+        if (old != null && old != dest) await File(old).delete();
+      } catch (_) {}
+      (await SharedPreferences.getInstance()).setString('wall_custom', dest);
+      await setWall('custom');
+      return null;
+    } catch (e) {
+      return L.t('تعذّر تحميل الصورة.', 'Could not load the image.');
+    }
   }
 
   Future<void> setTheme(String v) async {
@@ -99,6 +161,19 @@ class ThemesPage extends StatelessWidget {
                 selected: {tc.mode},
                 onSelectionChanged: (s) => tc.setMode(s.first),
               ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(L.t('الوضع الزجاجي', 'Glass mode')),
+                subtitle: Text(L.t('أسطح شفافة بتمويه. أوقفه للحصول على أسطح عادية.',
+                    'Blurred translucent surfaces. Turn off for plain surfaces.')),
+                value: tc.glass,
+                onChanged: tc.setGlass,
+              ),
+              const SizedBox(height: 12),
+              Text(L.t('الخلفية', 'Wallpaper'), style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 10),
+              const _WallSection(),
               const SizedBox(height: 24),
               Text(L.t('اختر ثيمًا', 'Choose a theme'), style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 10),
@@ -179,6 +254,151 @@ class _Card extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleSmall),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// قسم الخلفيات: تصنيفات + معاينات + صورتي من المعرض + شفافية التعتيم.
+class _WallSection extends StatefulWidget {
+  const _WallSection();
+  @override
+  State<_WallSection> createState() => _WallSectionState();
+}
+
+class _WallSectionState extends State<_WallSection> {
+  String _cat = 'nature';
+
+  @override
+  void initState() {
+    super.initState();
+    final w = ThemeController.i.wallDef;
+    if (w != null) _cat = w.cat;
+    if (ThemeController.i.wall == 'custom') _cat = 'custom';
+  }
+
+  Future<void> _pick() async {
+    final err = await ThemeController.i.pickCustom();
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tc = ThemeController.i;
+    final cs = Theme.of(context).colorScheme;
+    final items = kWalls.where((w) => w.cat == _cat).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        ChoiceChip(
+          label: Text(L.t('بدون', 'None')),
+          selected: tc.wall == 'none',
+          onSelected: (_) => tc.setWall('none'),
+        ),
+        for (final c in kWallCats)
+          ChoiceChip(
+            label: Text(L.en ? c.en : c.ar),
+            selected: _cat == c.id,
+            onSelected: (_) => setState(() => _cat = c.id),
+          ),
+        ChoiceChip(
+          label: Text(L.t('صورتي', 'My photo')),
+          selected: _cat == 'custom',
+          onSelected: (_) => setState(() => _cat = 'custom'),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      if (_cat == 'custom')
+        Row(children: [
+          if (tc.customPath != null && File(tc.customPath!).existsSync())
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: _WallTile(
+                selected: tc.wall == 'custom',
+                onTap: () => tc.setWall('custom'),
+                child: Image.file(File(tc.customPath!), fit: BoxFit.cover, cacheWidth: 300),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: _pick,
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(L.t('اختيار صورة من المعرض', 'Choose from gallery')),
+          ),
+        ])
+      else
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 0.58,
+          children: [
+            for (final w in items)
+              Column(children: [
+                Expanded(
+                  child: _WallTile(
+                    selected: tc.wall == w.id,
+                    onTap: () => tc.setWall(w.id),
+                    child: CustomPaint(painter: WallPainter(w.paint), size: Size.infinite),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(L.en ? w.en : w.ar,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+              ]),
+          ],
+        ),
+      if (tc.wall != 'none') ...[
+        const SizedBox(height: 12),
+        Row(children: [
+          Icon(Icons.contrast_rounded, size: 20, color: cs.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Text(L.t('وضوح الكتابة', 'Text clarity')),
+          Expanded(
+            child: Slider(value: tc.dim, min: 0, max: 0.8, onChanged: tc.setDim),
+          ),
+        ]),
+      ],
+    ]);
+  }
+}
+
+class _WallTile extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+  const _WallTile({required this.selected, required this.onTap, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: AspectRatio(
+        aspectRatio: 0.58,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: selected ? cs.primary : Colors.transparent, width: 2.5),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Stack(fit: StackFit.expand, children: [
+              child,
+              if (selected)
+                Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(Icons.check_circle_rounded, color: cs.primary, size: 22),
+                  ),
+                ),
+            ]),
+          ),
         ),
       ),
     );

@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'l10n.dart';
 import 'glass.dart';
 
@@ -94,6 +96,9 @@ Future<String> _download(UpdateInfo u, void Function(double) onProgress) async {
       }
     } finally {
       await sink.close();
+    }
+    if (total > 0 && got != total) {
+      throw UpdateError(L.t('التنزيل غير مكتمل.', 'The download is incomplete.'));
     }
     return f.path;
   } on UpdateError {
@@ -191,4 +196,118 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       ],
     );
   }
+}
+
+/// تحديث تلقائي في الخلفية: يفحص عند فتح التطبيق وكل 6 ساعات، وينزّل الـ APK بصمت،
+/// ثم يعرض زر "تثبيت" (أندرويد لا يسمح بالتثبيت الصامت دون موافقة المستخدم).
+class AutoUpdater extends ChangeNotifier {
+  AutoUpdater._();
+  static final AutoUpdater i = AutoUpdater._();
+
+  bool enabled = true;
+  bool downloading = false;
+  UpdateInfo? ready;
+  String? readyPath;
+  Timer? _t;
+
+  Future<void> start() async {
+    try {
+      enabled = (await SharedPreferences.getInstance()).getBool('auto_update') ?? true;
+    } catch (_) {}
+    _t?.cancel();
+    _native(enabled);
+    if (!enabled) {
+      notifyListeners();
+      return;
+    }
+    _t = Timer.periodic(const Duration(hours: 6), (_) => run());
+    run();
+  }
+
+  // يجدول عاملًا أصليًا (WorkManager) يعمل حتى والتطبيق مغلق
+  Future<void> _native(bool on) async {
+    try {
+      await const MethodChannel('wa').invokeMethod('scheduleUpdate', {'repo': githubRepo, 'enabled': on});
+    } catch (_) {}
+  }
+
+  Future<void> setEnabled(bool v) async {
+    enabled = v;
+    try {
+      (await SharedPreferences.getInstance()).setBool('auto_update', v);
+    } catch (_) {}
+    if (v) {
+      await start();
+    } else {
+      _t?.cancel();
+      _native(false);
+      notifyListeners();
+    }
+  }
+
+  Future<void> run() async {
+    if (!enabled || downloading || githubRepo.isEmpty) return;
+    downloading = true;
+    try {
+      final u = await checkUpdate();
+      if (u == null) {
+        ready = null;
+        readyPath = null;
+      } else if (!(ready?.build == u.build && readyPath != null && File(readyPath!).existsSync())) {
+        final path = await _download(u, (_) {});
+        ready = u;
+        readyPath = path;
+      }
+    } catch (_) {
+      // صامت: المحاولة التالية بعد 6 ساعات أو عند فتح التطبيق
+    } finally {
+      downloading = false;
+      notifyListeners();
+    }
+  }
+}
+
+Future<void> showReadyUpdateDialog(BuildContext context, UpdateInfo u, String path) {
+  return glassDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(L.t('التحديث جاهز للتثبيت', 'Update ready to install')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(L.t('تم تنزيل "${u.name}" في الخلفية.', '"${u.name}" was downloaded in the background.')),
+            if (u.notes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(u.notes),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(L.t('لاحقًا', 'Later'))),
+        FilledButton(
+          onPressed: () async {
+            final nav = Navigator.of(ctx);
+            final msg = ScaffoldMessenger.of(context);
+            if (!File(path).existsSync()) {
+              nav.pop();
+              AutoUpdater.i.run();
+              return;
+            }
+            final r = await OpenFilex.open(path, type: 'application/vnd.android.package-archive');
+            if (r.type == ResultType.done) {
+              nav.pop();
+            } else {
+              msg.showSnackBar(SnackBar(
+                  content: Text(L.t('تعذّر فتح المثبّت. اسمح للتطبيق بتثبيت التطبيقات من الإعدادات.',
+                      'Could not open the installer. Allow the app to install apps in Settings.'))));
+            }
+          },
+          child: Text(L.t('تثبيت الآن', 'Install now')),
+        ),
+      ],
+    ),
+  );
 }

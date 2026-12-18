@@ -1,14 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'l10n.dart';
 
 String get _welcome => L.en ? 'Hello Boss' : 'مرحبا بك سيدي في مساعدك الشخصي';
 
-/// مقدمة التطبيق: روبوت متحرك يلوّح بيديه للترحيب على خلفية بيضاء، مع جملة صوتية.
+/// مقدمة التطبيق: روبوت متحرك يلوّح بيديه للترحيب على خلفية بيضاء.
 class IntroPage extends StatefulWidget {
   final VoidCallback onDone;
   const IntroPage({super.key, required this.onDone});
@@ -32,31 +29,6 @@ class _IntroPageState extends State<IntroPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _t = Timer(const Duration(milliseconds: 6000), _finish);
-    _speak();
-  }
-
-  /// أولًا صوت رجالي يقول "hello boss" ثم نطق الجملة العربية بصوت الجهاز.
-  Future<void> _speak() async {
-    const ch = MethodChannel('wa');
-    try {
-      final data = await rootBundle.load('assets/sounds/hello_boss.wav');
-      final dir = await getTemporaryDirectory();
-      final f = File('${dir.path}/hello_boss.wav');
-      await f.writeAsBytes(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        flush: true,
-      );
-      await ch.invokeMethod('playSound', {'path': f.path});
-    } catch (_) {
-      // الصوت اختياري: أي فشل لا يؤثر على التطبيق
-    }
-    // بالإنجليزية: ملف الصوت نفسه يقول "hello boss" فلا حاجة لنطق إضافي.
-    if (L.en) return;
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (!mounted || _done) return;
-    try {
-      await ch.invokeMethod('speak', {'text': _welcome});
-    } catch (_) {}
   }
 
   void _finish() {

@@ -1,10 +1,17 @@
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'themes.dart';
+import 'wallpapers.dart';
 
 const kGlassRadius = 24.0;
 
 bool _dark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
-Color glassFill(Brightness b) => b == Brightness.dark ? const Color(0x14FFFFFF) : const Color(0x40FFFFFF);
+bool get _hasWall => ThemeController.i.wall != 'none';
+
+Color glassFill(Brightness b) => b == Brightness.dark
+    ? (_hasWall ? const Color(0x73000000) : const Color(0x14FFFFFF))
+    : (_hasWall ? const Color(0x99FFFFFF) : const Color(0x40FFFFFF));
 Color glassBorder(Brightness b) => b == Brightness.dark ? const Color(0x2EFFFFFF) : const Color(0x59FFFFFF);
 
 /// سطح زجاجي: تمويه للخلفية + تعبئة شفافة + حدّ رفيع.
@@ -16,6 +23,20 @@ class Glass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = Theme.of(context).brightness;
+    if (!ThemeController.i.glass) {
+      final cs = Theme.of(context).colorScheme;
+      return ClipRRect(
+        borderRadius: radius,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHigh,
+            borderRadius: radius,
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
@@ -39,9 +60,33 @@ class GlassBackground extends StatelessWidget {
   const GlassBackground({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: ThemeController.i, builder: (ctx, _) => _build(ctx));
+
+  Widget _build(BuildContext context) {
+    final tc = ThemeController.i;
     final cs = Theme.of(context).colorScheme;
     final dark = _dark(context);
+    Widget? wall;
+    final wd = tc.wallDef;
+    if (tc.wall == 'custom' && tc.customPath != null) {
+      wall = Image.file(File(tc.customPath!),
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          cacheWidth: 1080,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink());
+    } else if (wd != null) {
+      wall = CustomPaint(painter: WallPainter(wd.paint), size: Size.infinite);
+    }
+    if (wall != null) {
+      final veil = (dark ? Colors.black : Colors.white).withAlpha((tc.dim * 255).round());
+      return Stack(fit: StackFit.expand, children: [
+        Positioned.fill(child: RepaintBoundary(child: wall)),
+        Positioned.fill(child: ColoredBox(color: veil)),
+        Positioned.fill(child: child),
+      ]);
+    }
+    if (!tc.glass) return ColoredBox(color: cs.surface, child: child);
     final base = dark ? const Color(0xFF121413) : const Color(0xFFE9E8E5);
     Widget spot(Alignment at, Color color) => Positioned.fill(
           child: DecoratedBox(
@@ -85,8 +130,10 @@ Future<T?> glassDialog<T>({
     showDialog<T>(
       context: context,
       barrierDismissible: barrierDismissible,
-      barrierColor: const Color(0x1F000000),
-      builder: (c) => BackdropFilter(filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14), child: builder(c)),
+      barrierColor: ThemeController.i.glass ? const Color(0x1F000000) : const Color(0x66000000),
+      builder: (c) => ThemeController.i.glass
+          ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14), child: builder(c))
+          : builder(c),
     );
 
 Future<T?> glassSheet<T>({

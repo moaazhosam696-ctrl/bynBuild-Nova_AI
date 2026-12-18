@@ -580,6 +580,17 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const DevicePage())),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(L.t('تحديث تلقائي في الخلفية', 'Auto-update in background')),
+            subtitle: Text(L.t('يفحص وينزّل التحديث بصمت، ثم تضغط "تثبيت" فقط.',
+                'Checks and downloads updates silently, then you just tap Install.')),
+            value: AutoUpdater.i.enabled,
+            onChanged: (v) async {
+              await AutoUpdater.i.setEnabled(v);
+              if (mounted) setState(() {});
+            },
+          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(L.t('التحديثات', 'Updates')),
