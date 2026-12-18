@@ -5,6 +5,7 @@ import 'local.dart';
 import 'device.dart';
 import 'plugins.dart';
 import 'update.dart';
+import 'voice.dart';
 import 'wa_section.dart';
 import 'l10n.dart';
 import 'glass.dart';
@@ -579,6 +580,17 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const DevicePage())),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(L.t('قراءة الردود تلقائيًا', 'Read replies aloud automatically')),
+            subtitle: Text(L.t('بصوت الجهاز بعد اكتمال كل رد. وزر الصوت تحت كل رد يعمل دائمًا.',
+                'With the device voice after each reply. The speaker button under each reply always works.')),
+            value: Voice.i.auto,
+            onChanged: (v) async {
+              await Voice.i.setAuto(v);
+              if (mounted) setState(() {});
+            },
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
@@ -22,6 +23,83 @@ class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var player: MediaPlayer? = null
     private var tts: TextToSpeech? = null
+    private var voiceCh: MethodChannel? = null
+    private var listenResult: MethodChannel.Result? = null
+    private var tts2: TextToSpeech? = null
+    private var tts2Ready = false
+    private var lastUtt = ""
+    private var uttN = 0
+
+    // تقسيم النص الطويل عند حدود الجمل حتى لا يتجاوز حدّ محرّك النطق.
+    private fun splitText(t: String, max: Int): List<String> {
+        val out = ArrayList<String>()
+        var rest = t
+        while (rest.length > max) {
+            var cut = rest.lastIndexOfAny(charArrayOf('.', '!', '?', '؟', '\n', '،', ','), max)
+            if (cut < max / 2) cut = rest.lastIndexOf(' ', max)
+            if (cut < 1) cut = max
+            out.add(rest.substring(0, cut + 1).trim())
+            rest = rest.substring(cut + 1)
+        }
+        if (rest.isNotBlank()) out.add(rest.trim())
+        return out
+    }
+
+    private fun speakText(text: String, lang: String, result: MethodChannel.Result) {
+        var replied = false
+        fun reply(v: String) {
+            if (!replied) {
+                replied = true
+                runOnUiThread { result.success(v) }
+            }
+        }
+        fun go() {
+            val t = tts2
+            if (t == null) { reply("fail"); return }
+            val r = t.setLanguage(Locale(lang))
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                reply("nolang")
+                return
+            }
+            t.setSpeechRate(0.95f)
+            val max = (TextToSpeech.getMaxSpeechInputLength() - 100).coerceAtLeast(500)
+            val parts = splitText(text, max)
+            t.stop()
+            uttN++
+            lastUtt = "u$uttN-last"
+            parts.forEachIndexed { idx, c ->
+                val id = if (idx == parts.size - 1) lastUtt else "u$uttN-$idx"
+                t.speak(c, if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id)
+            }
+            reply("ok")
+        }
+        try {
+            if (tts2Ready) {
+                go()
+            } else {
+                tts2 = TextToSpeech(applicationContext) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        tts2Ready = true
+                        tts2?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(id: String?) {}
+                            override fun onDone(id: String?) {
+                                if (id == lastUtt) runOnUiThread { voiceCh?.invokeMethod("done", null) }
+                            }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(id: String?) {
+                                if (id == lastUtt) runOnUiThread { voiceCh?.invokeMethod("done", null) }
+                            }
+                        })
+                        runOnUiThread { go() }
+                    } else {
+                        reply("fail")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            reply("fail")
+        }
+    }
 
     // نطق جملة بصوت الجهاز العربي؛ يُرجع false إن لم يتوفر صوت عربي.
     private fun speakArabic(text: String, result: MethodChannel.Result) {
@@ -64,6 +142,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         try { tts?.shutdown() } catch (_: Exception) {}
+        try { tts2?.shutdown() } catch (_: Exception) {}
         super.onDestroy()
     }
 
@@ -120,6 +199,40 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        voiceCh = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "voice")
+        voiceCh?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "listen" -> {
+                    if (listenResult != null) {
+                        result.success(null)
+                    } else {
+                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.argument<String>("lang") ?: "ar-EG")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, call.argument<String>("prompt") ?: "")
+                        }
+                        try {
+                            listenResult = result
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(i, 91)
+                        } catch (e: Exception) {
+                            listenResult = null
+                            result.error("no_recognizer", "no recognizer", null)
+                        }
+                    }
+                }
+                "speak" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val lang = call.argument<String>("lang") ?: "ar"
+                    if (text.isBlank()) result.success("fail") else speakText(text, lang, result)
+                }
+                "stop" -> {
+                    try { tts2?.stop() } catch (_: Exception) {}
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "wa")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -289,6 +402,18 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 91) {
+            val r = listenResult
+            listenResult = null
+            val list = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) else null
+            r?.success(list?.firstOrNull())
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onRequestPermissionsResult(

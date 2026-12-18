@@ -13,6 +13,7 @@ import 'themes.dart';
 import 'pdf_maker.dart';
 import 'settings_page.dart';
 import 'update.dart';
+import 'voice.dart';
 import 'l10n.dart';
 
 class ChatPage extends StatefulWidget {
@@ -165,6 +166,7 @@ class _ChatPageState extends State<ChatPage> {
       _runAgent(text);
       return;
     }
+    Voice.i.stop();
     final chat = st.current;
     final atts = List<Att>.from(_pending);
     _pending.clear();
@@ -253,8 +255,52 @@ class _ChatPageState extends State<ChatPage> {
     st.save();
     if (err == null && reply != null && reply.content.isNotEmpty) {
       unawaited(_autoPdf(reply));
+      if (Voice.i.auto) unawaited(Voice.i.speak(reply, reply.content));
     }
   }
+
+  bool _listening = false;
+
+  Future<void> _listen() async {
+    if (_listening) return;
+    Voice.i.stop();
+    setState(() => _listening = true);
+    try {
+      final t = await Voice.i.listen();
+      if (t != null && t.trim().isNotEmpty && mounted) {
+        final cur = _ctl.text.trimRight();
+        final nt = cur.isEmpty ? t.trim() : '$cur ${t.trim()}';
+        _ctl.value = TextEditingValue(text: nt, selection: TextSelection.collapsed(offset: nt.length));
+        _focus.requestFocus();
+      }
+    } on VoiceError catch (e) {
+      _snack(e.msg);
+    } finally {
+      if (mounted) setState(() => _listening = false);
+    }
+  }
+
+  Widget _speakBtn(Msg m, ColorScheme cs) => ListenableBuilder(
+        listenable: Voice.i,
+        builder: (_, __) {
+          final on = identical(Voice.i.speaking, m);
+          return IconButton(
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: on ? cs.primary : cs.onSurfaceVariant,
+            tooltip: on ? L.t('إيقاف القراءة', 'Stop reading') : L.t('قراءة بصوت عالٍ', 'Read aloud'),
+            icon: Icon(on ? Icons.stop_circle_outlined : Icons.volume_up_rounded),
+            onPressed: () async {
+              if (on) {
+                await Voice.i.stop();
+              } else {
+                final e = await Voice.i.speak(m, m.content);
+                if (e != null) _snack(e);
+              }
+            },
+          );
+        },
+      );
 
   void _putGen(Msg m, int k, Att a) {
     while (m.atts.length <= k) {
@@ -833,6 +879,8 @@ class _ChatPageState extends State<ChatPage> {
           else
             ..._assistantBody(m, streaming, cs),
           if (!streaming && m.content.isNotEmpty)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              _speakBtn(m, cs),
             IconButton(
               visualDensity: VisualDensity.compact,
               iconSize: 17,
@@ -849,6 +897,7 @@ class _ChatPageState extends State<ChatPage> {
                 );
               },
             ),
+            ]),
         ],
       ),
       ),
@@ -915,6 +964,14 @@ class _ChatPageState extends State<ChatPage> {
                         _busy ? null : () => setState(() => _web = !_web),
                         on: _web,
                         color: _web ? cs.secondary : null,
+                      ),
+                      const SizedBox(width: 4),
+                      circle(
+                        L.t('إدخال صوتي', 'Voice input'),
+                        _listening ? Icons.mic_rounded : Icons.mic_none_rounded,
+                        _busy ? null : _listen,
+                        on: _listening,
+                        color: _listening ? cs.secondary : null,
                       ),
                       const Spacer(),
                       IconButton.filled(

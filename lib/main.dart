@@ -8,12 +8,14 @@ import 'l10n.dart';
 import 'local.dart';
 import 'login_page.dart';
 import 'themes.dart';
+import 'voice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final st = AppState();
   await st.load();
   await ThemeController.i.load();
+  await Voice.i.load();
   await L.i.load();
   runApp(App(st));
 }
