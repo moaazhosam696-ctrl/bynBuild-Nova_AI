@@ -77,6 +77,7 @@ class Cfg {
   int eco;
   double temp;
   List<String> keys;
+  List<String> keyNames; // اسم مزوّد كل مفتاح (بنفس ترتيب keys)
   int keyIdx;
   Cfg({
     this.baseUrl = 'https://openrouter.ai/api/v1',
@@ -88,8 +89,17 @@ class Cfg {
     this.eco = 0,
     this.temp = 0.7,
     List<String>? keys,
+    List<String>? keyNames,
     this.keyIdx = 0,
-  }) : keys = keys ?? [];
+  })  : keys = keys ?? [],
+        keyNames = keyNames ?? [];
+
+  /// اسم مزوّد المفتاح رقم i: المحفوظ، وإلا يُستنتج من المفتاح والرابط.
+  String nameOf(int i) {
+    if (i < 0 || i >= keys.length) return '';
+    final n = i < keyNames.length ? keyNames[i].trim() : '';
+    return n.isNotEmpty ? n : detectProvider(baseUrl, keys[i]);
+  }
 
   /// المفتاح النشط حاليًا (فارغ إن لم يُضف أي مفتاح).
   String get apiKey {
@@ -109,6 +119,7 @@ class Cfg {
   Map<String, dynamic> toJson() => {
         'baseUrl': baseUrl,
         'keys': keys,
+        'keyNames': [for (var i = 0; i < keys.length; i++) nameOf(i)],
         'keyIdx': keyIdx,
         'model': model,
         'system': system,
@@ -119,13 +130,21 @@ class Cfg {
         'temp': temp,
       };
   factory Cfg.fromJson(Map<String, dynamic> j) {
-    final ks = <String>[
-      for (final k in (j['keys'] as List?) ?? const [])
-        if ('$k'.trim().isNotEmpty) '$k'.trim(),
-    ];
+    final rawKeys = (j['keys'] as List?) ?? const [];
+    final rawNames = (j['keyNames'] as List?) ?? const [];
+    final ks = <String>[], ns = <String>[];
+    for (var i = 0; i < rawKeys.length; i++) {
+      final k = '${rawKeys[i]}'.trim();
+      if (k.isEmpty) continue;
+      ks.add(k);
+      ns.add(i < rawNames.length ? '${rawNames[i]}'.trim() : '');
+    }
     // ترحيل المفتاح الواحد القديم
     final old = ((j['apiKey'] as String?) ?? '').trim();
-    if (ks.isEmpty && old.isNotEmpty) ks.add(old);
+    if (ks.isEmpty && old.isNotEmpty) {
+      ks.add(old);
+      ns.add('');
+    }
     return Cfg(
       baseUrl: (j['baseUrl'] as String?) ?? '',
       model: (j['model'] as String?) ?? '',
@@ -136,9 +155,30 @@ class Cfg {
       eco: ((j['eco'] as int?) ?? 0).clamp(0, 2),
       temp: (j['temp'] as num?)?.toDouble() ?? 0.7,
       keys: ks,
+      keyNames: ns,
       keyIdx: (j['keyIdx'] as int?) ?? 0,
     );
   }
+}
+
+/// يستنتج اسم المزوّد من شكل المفتاح، وإلا من رابط الخادم.
+String detectProvider(String url, String key) {
+  final k = key.trim();
+  if (k.startsWith('sk-or-')) return 'OpenRouter';
+  if (k.startsWith('gsk_')) return 'Groq';
+  if (k.startsWith('AIza')) return 'Gemini';
+  if (k.startsWith('csk-')) return 'Cerebras';
+  if (k.startsWith('sk-ant-')) return 'Anthropic';
+  if (k.startsWith('xai-')) return 'xAI';
+  if (k.startsWith('nvapi-')) return 'NVIDIA';
+  String norm(String x) => x.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
+  final u = norm(url);
+  for (final e in presets.entries) {
+    if (norm(e.value) == u) return e.key;
+  }
+  final host = Uri.tryParse(u)?.host ?? '';
+  if (host.isNotEmpty) return host.replaceFirst(RegExp(r'^(api|www)\.'), '');
+  return k.startsWith('sk-') ? 'OpenAI' : '';
 }
 
 const presets = <String, String>{
@@ -556,6 +596,7 @@ Stream<String> chatStream(
       sttModel: c.sttModel,
       temp: c.temp,
       keys: c.keys,
+      keyNames: c.keyNames,
       keyIdx: c.keyIdx,
     );
     try {
@@ -642,7 +683,7 @@ Stream<String> _chatStreamRaw(
               code: e.code);
         }
         onNotice?.call(
-            L.t('تعذّر المفتاح السابق، تم التبديل إلى المفتاح ${c.keyIdx + 1} من ${c.keys.length}.', 'The previous key failed; switched to key ${c.keyIdx + 1} of ${c.keys.length}.'));
+            L.t('تعذّر المفتاح السابق، تم التبديل إلى المفتاح ${c.keyIdx + 1} من ${c.keys.length} (${c.nameOf(c.keyIdx)}).', 'The previous key failed; switched to key ${c.keyIdx + 1} of ${c.keys.length} (${c.nameOf(c.keyIdx)}).'));
       }
     }
   } catch (e) {

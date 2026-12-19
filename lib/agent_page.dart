@@ -164,6 +164,7 @@ Future<String> chatOnce(Cfg c, List<Msg> history, {required String system}) asyn
     eco: c.eco,
     temp: 0.2,
     keys: c.keys,
+    keyNames: c.keyNames,
     keyIdx: c.keyIdx,
   );
   final sb = StringBuffer();

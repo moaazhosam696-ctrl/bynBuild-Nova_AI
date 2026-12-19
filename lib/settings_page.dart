@@ -6,6 +6,7 @@ import 'device.dart';
 import 'plugins.dart';
 import 'update.dart';
 import 'voice.dart';
+import 'legal.dart';
 import 'wa_section.dart';
 import 'l10n.dart';
 import 'glass.dart';
@@ -18,9 +19,10 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final TextEditingController _url, _key, _model, _sys, _stt;
+  late final TextEditingController _url, _key, _kname, _model, _sys, _stt;
   late double _temp;
   List<String> _keys = [];
+  List<String> _names = [];
   int _active = 0;
   String _local = '';
   int _eco = 0;
@@ -37,11 +39,13 @@ class _SettingsPageState extends State<SettingsPage> {
     final c = widget.st.cfg;
     _url = TextEditingController(text: c.baseUrl)..addListener(() => setState(() {}));
     _key = TextEditingController();
+    _kname = TextEditingController();
     _model = TextEditingController(text: c.model);
     _sys = TextEditingController(text: c.system);
     _stt = TextEditingController(text: c.sttModel);
     _temp = c.temp;
     _keys = List<String>.from(c.keys);
+    _names = [for (var i = 0; i < c.keys.length; i++) c.nameOf(i)];
     _active = c.keyIdx;
     _local = c.local;
     _eco = c.eco;
@@ -54,6 +58,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _url.dispose();
     _key.dispose();
+    _kname.dispose();
     _model.dispose();
     _sys.dispose();
     _stt.dispose();
@@ -63,10 +68,15 @@ class _SettingsPageState extends State<SettingsPage> {
   Cfg _cfg() {
     final ks = List<String>.from(_keys);
     final pending = _key.text.trim();
-    if (pending.isNotEmpty && !ks.contains(pending)) ks.add(pending);
+    final ns = List<String>.from(_names);
+    if (pending.isNotEmpty && !ks.contains(pending)) {
+      ks.add(pending);
+      ns.add(_kname.text.trim().isNotEmpty ? _kname.text.trim() : detectProvider(_url.text, pending));
+    }
     return Cfg(
       baseUrl: _url.text.trim(),
       keys: ks,
+      keyNames: ns,
       keyIdx: ks.isEmpty ? 0 : _active.clamp(0, ks.length - 1),
       model: _model.text.trim(),
       system: _sys.text.trim(),
@@ -111,13 +121,40 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     setState(() {
       _keys.add(k);
+      _names.add(_kname.text.trim().isNotEmpty ? _kname.text.trim() : detectProvider(_url.text, k));
       _key.clear();
+      _kname.clear();
     });
+  }
+
+  Future<void> _renameKey(int i) async {
+    final c = TextEditingController(text: _names[i]);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(L.t('اسم مزوّد المفتاح', 'Key provider name')),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: InputDecoration(hintText: detectProvider(_url.text, _keys[i])),
+          onSubmitted: (x) => Navigator.pop(ctx, x),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(L.t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(L.t('حفظ', 'Save'))),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v != null && mounted) {
+      setState(() => _names[i] = v.trim().isNotEmpty ? v.trim() : detectProvider(_url.text, _keys[i]));
+    }
   }
 
   void _removeKey(int i) {
     setState(() {
       _keys.removeAt(i);
+      if (i < _names.length) _names.removeAt(i);
       if (_keys.isEmpty) {
         _active = 0;
       } else if (i < _active) {
@@ -142,6 +179,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _stt.text = c.sttModel;
       _temp = c.temp;
       _keys = List<String>.from(c.keys);
+      _names = [for (var i = 0; i < c.keys.length; i++) c.nameOf(i)];
       _active = c.keyIdx;
       _local = c.local;
       _eco = c.eco;
@@ -223,19 +261,47 @@ class _SettingsPageState extends State<SettingsPage> {
               i == _active ? Icons.check_circle : Icons.radio_button_unchecked,
               color: i == _active ? cs.primary : null,
             ),
-            title: Text('${i + 1}.  ${_mask(_keys[i])}',
-                textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis),
-            subtitle: i == _active ? Text(L.t('النشط الآن', 'Active now')) : null,
+            title: Text('${i + 1}.  ${i < _names.length && _names[i].isNotEmpty ? _names[i] : '—'}',
+                style: const TextStyle(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_mask(_keys[i]), textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis),
+                if (i == _active) Text(L.t('النشط الآن', 'Active now')),
+              ],
+            ),
             onTap: () => setState(() => _active = i),
-            trailing: IconButton(
-              tooltip: L.t('حذف', 'Delete'),
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _removeKey(i),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: L.t('تعديل اسم المزوّد', 'Edit provider name'),
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _renameKey(i),
+                ),
+                IconButton(
+                  tooltip: L.t('حذف', 'Delete'),
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _removeKey(i),
+                ),
+              ],
             ),
           ),
         const SizedBox(height: 8),
         TextField(
+          controller: _kname,
+          decoration: InputDecoration(
+            labelText: L.t('اسم المزوّد (اختياري)', 'Provider name (optional)'),
+            hintText: detectProvider(_url.text, _key.text),
+            helperText: L.t('إن تركته فارغًا يُستنتج تلقائيًا من المفتاح والرابط.', 'If empty, it is detected from the key and URL.'),
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.label_outline),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
           controller: _key,
+          onChanged: (_) => setState(() {}),
           obscureText: _hide,
           textDirection: TextDirection.ltr,
           autocorrect: false,
@@ -616,6 +682,28 @@ class _SettingsPageState extends State<SettingsPage> {
                 : OutlinedButton(onPressed: _checkUpdate, child: Text(L.t('تحقق', 'Check'))),
           ),
           const WaSection(),
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: Text(L.t('سياسة الخصوصية', 'Privacy Policy')),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => openLegal(context, privacy: true),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.gavel_rounded),
+            title: Text(L.t('شروط الاستخدام', 'Terms of Use')),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => openLegal(context, privacy: false),
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: Text(copyrightLine,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
+          const SizedBox(height: 16),
         ],
       ),
     );

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+import 'backend.dart';
 import 'data.dart';
 
 final _gsi = GoogleSignIn(scopes: const ['email']);
@@ -9,7 +10,24 @@ final _gsi = GoogleSignIn(scopes: const ['email']);
 Future<Account?> googleSignIn() async {
   final u = await _gsi.signIn();
   if (u == null) return null;
+  _register(u);
   return Account(u.id, u.email, u.displayName ?? u.email, u.photoUrl);
+}
+
+Future<void> _register(GoogleSignInAccount u) async {
+  try {
+    final t = (await u.authentication).accessToken;
+    if (t != null) await registerUser(t);
+  } catch (_) {}
+}
+
+/// عند فتح التطبيق: يحدّث آخر دخول بصمت إن كان المستخدم مسجّلًا.
+Future<void> registerUserSilently() async {
+  if (backendUrl.isEmpty) return;
+  try {
+    final u = _gsi.currentUser ?? await _gsi.signInSilently();
+    if (u != null) await _register(u);
+  } catch (_) {}
 }
 
 Future<void> googleSignOut() async {

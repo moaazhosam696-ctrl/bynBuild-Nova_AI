@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'auth.dart';
 import 'data.dart';
 import 'l10n.dart';
+import 'legal.dart';
 
 class LoginPage extends StatefulWidget {
   final AppState st;
@@ -83,6 +84,8 @@ class _LoginPageState extends State<LoginPage> {
                     onPressed: _busy ? null : widget.st.skipLogin,
                     child: Text(L.t('تخطي الآن', 'Skip for now')),
                   ),
+                  const SizedBox(height: 12),
+                  const LegalFooter(agree: true),
                   if (_err != null) ...[
                     const SizedBox(height: 12),
                     Container(

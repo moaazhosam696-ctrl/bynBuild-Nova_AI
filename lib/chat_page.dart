@@ -13,6 +13,7 @@ import 'themes.dart';
 import 'pdf_maker.dart';
 import 'settings_page.dart';
 import 'update.dart';
+import 'auth.dart';
 import 'voice.dart';
 import 'l10n.dart';
 
@@ -46,6 +47,7 @@ class _ChatPageState extends State<ChatPage> {
     super.initState();
     AutoUpdater.i.addListener(_onUpd);
     AutoUpdater.i.start();
+    if (st.acc != null) unawaited(registerUserSilently());
   }
 
   int? _promptedUpd;

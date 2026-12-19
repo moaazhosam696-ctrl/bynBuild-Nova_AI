@@ -236,6 +236,7 @@ Stream<String> chatWithTools(
     eco: c.eco,
     temp: c.temp,
     keys: c.keys,
+    keyNames: c.keyNames,
     keyIdx: c.keyIdx,
   );
   final msgs = List<Msg>.from(history);

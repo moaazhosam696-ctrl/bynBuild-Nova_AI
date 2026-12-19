@@ -1,0 +1,33 @@
+name: Deploy users backend
+on:
+  workflow_dispatch:
+  push:
+    paths: ['backend/**']
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Deploy Worker + D1
+        working-directory: backend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: |
+          set -e
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$ADMIN_KEY" ]; then
+            echo "أضف الأسرار CLOUDFLARE_API_TOKEN و CLOUDFLARE_ACCOUNT_ID و ADMIN_KEY في Settings > Secrets > Actions"; exit 1
+          fi
+          npm i -g wrangler@3
+          getid() { wrangler d1 list --json | python3 -c "import sys,json; d=[x for x in json.load(sys.stdin) if x['name']=='ai-chat-users']; print(d[0]['uuid'] if d else '')"; }
+          ID=$(getid)
+          if [ -z "$ID" ]; then wrangler d1 create ai-chat-users; ID=$(getid); fi
+          [ -n "$ID" ] || { echo "تعذّر الحصول على معرّف قاعدة البيانات"; exit 1; }
+          sed -i "s/__DB_ID__/$ID/" wrangler.toml
+          wrangler d1 execute ai-chat-users --remote --file=schema.sql
+          wrangler deploy
+          echo "$ADMIN_KEY" | wrangler secret put ADMIN_KEY
