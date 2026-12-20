@@ -6,6 +6,14 @@ import 'update.dart';
 /// رابط الـ Worker (يُضبط من متغيّر المستودع BACKEND_URL). فارغ = الميزة متوقفة.
 const backendUrl = String.fromEnvironment('BACKEND_URL');
 
+/// ينظّف الرابط: يضيف https:// إن غاب، ويحذف /admin والشرطات الزائدة.
+String _base() {
+  var u = backendUrl.trim();
+  if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(u)) u = 'https://$u';
+  u = u.replaceAll(RegExp(r'/admin/?$'), '').replaceAll(RegExp(r'/+$'), '');
+  return u;
+}
+
 /// آخر حالة تسجيل (للتشخيص في الإعدادات).
 String backendStatus = '';
 
@@ -26,7 +34,7 @@ Future<void> registerUser(String accessToken) async {
     } catch (_) {}
     final r = await http
         .post(
-          Uri.parse('${backendUrl.replaceAll(RegExp(r'/+$'), '')}/register'),
+          Uri.parse('${_base()}/register'),
           headers: {'authorization': 'Bearer $accessToken', 'content-type': 'application/json'},
           body: jsonEncode({'version': ver, 'platform': 'android', 'lang': L.en ? 'en' : 'ar'}),
         )
@@ -35,6 +43,8 @@ Future<void> registerUser(String accessToken) async {
         ? L.t('متصلة ✓ تم تسجيل حسابك', 'Connected ✓ your account is registered')
         : L.t('فشل التسجيل (رمز ${r.statusCode})', 'Registration failed (code ${r.statusCode})');
   } catch (e) {
-    backendStatus = L.t('تعذّر الاتصال بالخادم', 'Could not reach the server');
+    final d = '$e'.replaceAll(RegExp(r'\s+'), ' ');
+    backendStatus = L.t('تعذّر الاتصال بالخادم', 'Could not reach the server') +
+        ' — ${_base()} — ${d.length > 90 ? d.substring(0, 90) : d}';
   }
 }
