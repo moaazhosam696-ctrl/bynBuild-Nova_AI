@@ -188,6 +188,7 @@ const presets = <String, String>{
   'Gemini': 'https://generativelanguage.googleapis.com/v1beta/openai',
   'Cerebras': 'https://api.cerebras.ai/v1',
   'Numes': 'https://api.numes.ai/api/v1',
+  'Arena': 'https://api.arena.ai/v1',
   'Ollama': 'http://localhost:11434/v1',
 };
 
@@ -199,6 +200,7 @@ Map<String, List<String>> get presetInfo => <String, List<String>>{
   'Gemini': ['🆓', L.t('طبقة مجانية بحدود طلبات. المفتاح من Google AI Studio.', 'Free tier with request limits. Key from Google AI Studio.')],
   'Cerebras': ['🆓', L.t('طبقة مجانية بحدود يومية. المفتاح من cloud.cerebras.ai.', 'Free tier with daily limits. Key from cloud.cerebras.ai.')],
   'Numes': ['❔', L.t('غير معروف: راجع أسعار الخدمة قبل الاستخدام.', 'Unknown: check the service pricing before use.')],
+  'Arena': ['❔', L.t('مفتاح من platform.arena.ai/dashboard/keys. يوفّر نماذج كثيرة بأسعارها بلا هامش ربح؛ راجع الأسعار والرصيد قبل الاستخدام.', 'Key from platform.arena.ai/dashboard/keys. Many models at provider prices with no markup; check pricing and credit before use.')],
   'Ollama': ['🆓', L.t('مجاني بالكامل: يعمل على جهازك أو شبكتك المحلية.', 'Completely free: runs on your device or local network.')],
 };
 

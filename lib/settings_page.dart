@@ -7,7 +7,6 @@ import 'plugins.dart';
 import 'update.dart';
 import 'voice.dart';
 import 'legal.dart';
-import 'backend.dart';
 import 'wa_section.dart';
 import 'l10n.dart';
 import 'glass.dart';
@@ -684,24 +683,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const WaSection(),
           const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.cloud_done_outlined),
-            title: Text(L.t('قاعدة المستخدمين', 'Users database')),
-            subtitle: Text(backendStatus.isEmpty
-                ? (backendUrl.isEmpty
-                    ? L.t('غير مفعّلة: BACKEND_URL فارغ في هذا البناء', 'Disabled: BACKEND_URL is empty in this build')
-                    : L.t('لم تُسجَّل بعد. سجّل الدخول بحساب Google ثم اضغط تحديث.', 'Not registered yet. Sign in with Google then tap refresh.'))
-                : backendStatus),
-            trailing: IconButton(
-              tooltip: L.t('تحديث', 'Refresh'),
-              icon: const Icon(Icons.refresh),
-              onPressed: () async {
-                await registerUserSilently();
-                if (mounted) setState(() {});
-              },
-            ),
-          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.privacy_tip_outlined),

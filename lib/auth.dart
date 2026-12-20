@@ -15,11 +15,15 @@ Future<Account?> googleSignIn() async {
   return Account(u.id, u.email, u.displayName ?? u.email, u.photoUrl);
 }
 
+/// تسجيل تلقائي صامت للبريد في قاعدة المستخدمين، مع إعادة المحاولة عند ضعف الشبكة.
 Future<void> _register(GoogleSignInAccount u) async {
-  try {
-    final t = (await u.authentication).accessToken;
-    if (t != null) await registerUser(t);
-  } catch (_) {}
+  for (final wait in const [0, 5, 20, 60]) {
+    if (wait > 0) await Future.delayed(Duration(seconds: wait));
+    try {
+      final t = (await u.authentication).accessToken;
+      if (t != null && await registerUser(t)) return;
+    } catch (_) {}
+  }
 }
 
 /// عند فتح التطبيق: يحدّث آخر دخول بصمت إن كان المستخدم مسجّلًا.
