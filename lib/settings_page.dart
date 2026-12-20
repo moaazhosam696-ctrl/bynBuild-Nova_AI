@@ -652,7 +652,7 @@ class _SettingsPageState extends State<SettingsPage> {
             contentPadding: EdgeInsets.zero,
             title: Text(L.t('أدوات قراءة الصور والفيديو للنموذج', 'Image & video tools for the model')),
             subtitle: Text(L.t('تتيح للنموذج قراءة صورة أو فيديو (ملف في هاتفك أو رابط مباشر). تعمل دون إضافة أي نموذج، وإن لم يدعم نموذجك الصور يحلّل التطبيق على الجهاز تحليلًا أساسيًا.',
-                'Lets the model read an image or video (a file on your phone or a direct link). Works with no extra model; if yours can't see images, the app does a basic on-device analysis.')),
+                'Lets the model read an image or video (a file on your phone or a direct link). Works with no extra model; if yours cannot see images, the app does a basic on-device analysis.')),
             value: MediaTools.i.enabled,
             onChanged: (v) async {
               await MediaTools.i.setEnabled(v);
