@@ -6,6 +6,7 @@ import 'device.dart';
 import 'plugins.dart';
 import 'update.dart';
 import 'voice.dart';
+import 'media.dart';
 import 'legal.dart';
 import 'wa_section.dart';
 import 'l10n.dart';
@@ -646,6 +647,17 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const DevicePage())),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(L.t('أدوات قراءة الصور والفيديو للنموذج', 'Image & video tools for the model')),
+            subtitle: Text(L.t('تتيح للنموذج قراءة صورة أو فيديو (ملف في هاتفك أو رابط مباشر). تعمل دون إضافة أي نموذج، وإن لم يدعم نموذجك الصور يحلّل التطبيق على الجهاز تحليلًا أساسيًا.',
+                'Lets the model read an image or video (a file on your phone or a direct link). Works with no extra model; if yours can't see images, the app does a basic on-device analysis.')),
+            value: MediaTools.i.enabled,
+            onChanged: (v) async {
+              await MediaTools.i.setEnabled(v);
+              if (mounted) setState(() {});
+            },
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

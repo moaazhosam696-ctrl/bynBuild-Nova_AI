@@ -9,6 +9,7 @@ import 'local.dart';
 import 'login_page.dart';
 import 'themes.dart';
 import 'voice.dart';
+import 'media.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,7 @@ Future<void> main() async {
   await st.load();
   await ThemeController.i.load();
   await Voice.i.load();
+  await MediaTools.i.load();
   await L.i.load();
   runApp(App(st));
 }

@@ -1,9 +1,20 @@
 package com.aichat.ai_chat
 
 import android.Manifest
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Environment
@@ -18,6 +29,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
@@ -27,6 +40,43 @@ class MainActivity : FlutterActivity() {
     private var listenResult: MethodChannel.Result? = null
     private var tts2: TextToSpeech? = null
     private var tts2Ready = false
+    private val mediaExec = Executors.newSingleThreadExecutor()
+
+    private fun scaleBitmap(b: Bitmap, maxSide: Int): Bitmap {
+        val m = maxOf(b.width, b.height)
+        if (m <= maxSide) return b
+        val k = maxSide.toFloat() / m
+        return Bitmap.createScaledBitmap(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt()), true)
+    }
+
+    private fun saveJpeg(b: Bitmap, f: File) {
+        f.parentFile?.mkdirs()
+        FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+    }
+
+    private fun decodeImage(path: String, maxSide: Int): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        var b = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val deg = try {
+            when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+                6 -> 90
+                3 -> 180
+                8 -> 270
+                else -> 0
+            }
+        } catch (e: Exception) { 0 }
+        if (deg != 0) {
+            val m = Matrix()
+            m.postRotate(deg.toFloat())
+            b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+        }
+        return scaleBitmap(b, maxSide)
+    }
+
     private var lastUtt = ""
     private var uttN = 0
 
@@ -143,6 +193,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         try { tts?.shutdown() } catch (_: Exception) {}
         try { tts2?.shutdown() } catch (_: Exception) {}
+        mediaExec.shutdown()
         super.onDestroy()
     }
 
@@ -199,6 +250,97 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "media").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "imageScaled" -> {
+                    val src = call.argument<String>("src") ?: ""
+                    val out = call.argument<String>("out") ?: ""
+                    val max = call.argument<Int>("max") ?: 1280
+                    mediaExec.execute {
+                        try {
+                            val b = decodeImage(src, max)
+                            if (b == null) {
+                                runOnUiThread { result.success(null) }
+                            } else {
+                                saveJpeg(b, File(out))
+                                runOnUiThread { result.success(out) }
+                            }
+                        } catch (e: Throwable) {
+                            runOnUiThread { result.error("img", e.message ?: "image error", null) }
+                        }
+                    }
+                }
+                "analyzeImage" -> {
+                    val src = call.argument<String>("src") ?: ""
+                    mediaExec.execute {
+                        try {
+                            val bmp = decodeImage(src, 1280)
+                            if (bmp == null) {
+                                runOnUiThread { result.success(null) }
+                            } else {
+                                val img = InputImage.fromBitmap(bmp, 0)
+                                val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+                                val labels = Tasks.await(labeler.process(img)).map {
+                                    mapOf("text" to it.text, "conf" to it.confidence.toDouble())
+                                }
+                                labeler.close()
+                                val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                                val txt = try { Tasks.await(rec.process(img)).text } catch (e: Throwable) { "" }
+                                rec.close()
+                                val res = mapOf("labels" to labels, "text" to txt)
+                                runOnUiThread { result.success(res) }
+                            }
+                        } catch (e: Throwable) {
+                            runOnUiThread { result.error("analyze", e.message ?: "analysis error", null) }
+                        }
+                    }
+                }
+                "videoFrames" -> {
+                    val src = call.argument<String>("src") ?: ""
+                    val dir = call.argument<String>("dir") ?: ""
+                    val count = (call.argument<Int>("count") ?: 8).coerceIn(1, 16)
+                    val max = call.argument<Int>("max") ?: 768
+                    val fromMs = (call.argument<Number>("fromMs") ?: 0).toLong()
+                    val toMs = (call.argument<Number>("toMs") ?: 0).toLong()
+                    mediaExec.execute {
+                        val r = MediaMetadataRetriever()
+                        try {
+                            if (src.startsWith("http://") || src.startsWith("https://")) {
+                                r.setDataSource(src, HashMap<String, String>())
+                            } else {
+                                r.setDataSource(src)
+                            }
+                            val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                            var w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                            var h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                            val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                            if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
+                            if (dur <= 0L) throw IllegalStateException("could not read the video (unsupported format or empty)")
+                            val from = fromMs.coerceIn(0L, dur)
+                            val to = if (toMs <= 0L || toMs > dur) dur else toMs
+                            if (to <= from) throw IllegalStateException("invalid time range")
+                            File(dir).mkdirs()
+                            val frames = ArrayList<Map<String, Any>>()
+                            for (i in 0 until count) {
+                                val t = from + (to - from) * (2L * i + 1) / (2L * count)
+                                val bmp = r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                                val f = File(dir, "f$i.jpg")
+                                saveJpeg(scaleBitmap(bmp, max), f)
+                                frames.add(mapOf("path" to f.absolutePath, "timeMs" to t))
+                            }
+                            if (frames.isEmpty()) throw IllegalStateException("no frames could be extracted")
+                            val res = mapOf("durationMs" to dur, "width" to w, "height" to h, "frames" to frames)
+                            runOnUiThread { result.success(res) }
+                        } catch (e: Throwable) {
+                            runOnUiThread { result.error("video", e.message ?: "video error", null) }
+                        } finally {
+                            try { r.release() } catch (_: Throwable) {}
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         voiceCh = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "voice")
         voiceCh?.setMethodCallHandler { call, result ->
             when (call.method) {

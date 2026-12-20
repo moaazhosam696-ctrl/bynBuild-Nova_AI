@@ -7,6 +7,7 @@ import 'linux.dart';
 import 'device.dart';
 import 'plugins.dart';
 import 'tools.dart';
+import 'media.dart';
 import 'l10n.dart';
 import 'glass.dart';
 
@@ -493,6 +494,9 @@ class _AgentPageState extends State<AgentPage> {
       case 'call_status':
       case 'dial':
         return runTool(a, _confirm, _addLog);
+      case 'see_image':
+      case 'see_video':
+        return runTool(a, _confirm, _addLog, cfg: widget.st.cfg);
       case 'shell':
         {
           if (!_linux) return 'خطأ: بيئة لينكس غير متوفرة على هذا الجهاز. استخدم إجراءات الويب فقط.';
@@ -539,7 +543,7 @@ class _AgentPageState extends State<AgentPage> {
       await Plugins.i.load();
       await Device.i.load();
       final pls = Plugins.i.active;
-      final sys = '$_sys${_linux ? _linuxSys : ''}${(pls.isEmpty && !Device.i.enabled) ? '' : toolsDoc(pls)}\n\nمهمة المستخدم:\n${widget.task}'
+      final sys = '$_sys${_linux ? _linuxSys : ''}${(pls.isEmpty && !Device.i.enabled && !MediaTools.i.enabled) ? '' : toolsDoc(pls)}\n\nمهمة المستخدم:\n${widget.task}'
           '${widget.context.isEmpty ? '' : '\n\nسياق المحادثة السابق:\n${widget.context}'}'
           '${userSys.isEmpty ? '' : '\n\nتعليمات عامة من المستخدم:\n$userSys'}'
           '${L.en ? '\n\nThe app language is English: write the final answer and any messages to the user in English.' : ''}';

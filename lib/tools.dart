@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'data.dart';
 import 'device.dart';
 import 'plugins.dart';
+import 'media.dart';
 import 'l10n.dart';
 
 typedef Confirm = Future<bool> Function(String msg);
@@ -26,7 +27,7 @@ const _callDoc = r'''
 /// وصف الأدوات للنموذج (api + المكالمات إن وُجد مزوّدها).
 String toolsDoc(List<Plugin> ps) {
   final hasVoice = ps.any((p) => p.id == 'bland');
-  return '${ps.isEmpty ? '' : pluginsPrompt(ps)}${hasVoice ? _callDoc : ''}${Device.i.enabled ? deviceDoc() : ''}';
+  return '${ps.isEmpty ? '' : pluginsPrompt(ps)}${hasVoice ? _callDoc : ''}${Device.i.enabled ? deviceDoc() : ''}${MediaTools.i.enabled ? mediaDoc : ''}';
 }
 
 Map<String, dynamic>? _jsonOf(String r) {
@@ -45,7 +46,8 @@ bool _okHttp(String r) => r.startsWith('HTTP 2');
 String _clip(String s, int n) => s.length > n ? '${s.substring(0, n)}…' : s;
 
 /// ينفّذ أداة واحدة. يطلب موافقة المستخدم لكل ما يغيّر شيئًا أو يكلّف مالًا.
-Future<String> runTool(Map<String, dynamic> a, Confirm confirm, void Function(String) log) async {
+Future<String> runTool(Map<String, dynamic> a, Confirm confirm, void Function(String) log, {Cfg? cfg}) async {
+  if (isMediaAction('${a['action']}')) return runMediaTool(a, cfg, log);
   if (isDeviceAction('${a['action']}')) return runDeviceTool(a, confirm, log);
   switch ('${a['action']}') {
     case 'api':
@@ -222,8 +224,9 @@ Stream<String> chatWithTools(
 }) async* {
   await Plugins.i.load();
   await Device.i.load();
+  await MediaTools.i.load();
   final pls = Plugins.i.active;
-  if (pls.isEmpty && !Device.i.enabled) {
+  if (pls.isEmpty && !Device.i.enabled && !MediaTools.i.enabled) {
     yield* chatStream(c, history, onNotice: onNotice, withPdf: withPdf);
     return;
   }
@@ -232,6 +235,7 @@ Stream<String> chatWithTools(
     model: c.model,
     system: '${c.system.trim()}$_chatHead${toolsDoc(pls)}',
     sttModel: c.sttModel,
+    vision: c.vision,
     local: c.local,
     eco: c.eco,
     temp: c.temp,
@@ -294,7 +298,7 @@ Stream<String> chatWithTools(
       } else {
         onNotice?.call(L.t('🔌 جارٍ تنفيذ الأداة…', '🔌 Running the tool…'));
         try {
-          result = await runTool(a, confirm, logs.add);
+          result = await runTool(a, confirm, logs.add, cfg: c);
         } catch (e) {
           result = L.t('خطأ تنفيذ: $e', 'Execution error: $e');
         }
