@@ -3,6 +3,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'backend.dart';
 import 'data.dart';
+import 'l10n.dart';
 
 final _gsi = GoogleSignIn(scopes: const ['email']);
 
@@ -23,7 +24,10 @@ Future<void> _register(GoogleSignInAccount u) async {
 
 /// عند فتح التطبيق: يحدّث آخر دخول بصمت إن كان المستخدم مسجّلًا.
 Future<void> registerUserSilently() async {
-  if (backendUrl.isEmpty) return;
+  if (backendUrl.isEmpty) {
+    backendStatus = L.t('غير مفعّلة: BACKEND_URL فارغ في هذا البناء', 'Disabled: BACKEND_URL is empty in this build');
+    return;
+  }
   try {
     final u = _gsi.currentUser ?? await _gsi.signInSilently();
     if (u != null) await _register(u);
